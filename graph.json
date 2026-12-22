@@ -1,132 +1,119 @@
 {
-  "types": {
-    "Num": "int"
+  "root": {
+    "inputs": {
+      "n": {
+        "type": "int",
+        "min": 0,
+        "max": 6
+      }
+    },
+    "outputs": {
+      "first_accepted": "first.accepted",
+      "first_total": "first.out",
+      "second_accepted": "second.accepted",
+      "second_total": "second.out"
+    },
+    "invariant": "first.total >= second.total"
   },
   "definitions": {
-    "double": {
-      "kind": "code",
-      "in": {
-        "x": "Num"
+    "share": {
+      "inputs": {
+        "n": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
       },
-      "out": {
-        "y": "Num"
+      "outputs": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
       },
-      "rule": "y = 2 * x"
+      "conditions": [
+        "a + b == n",
+        "a >= b",
+        "a - b <= 1"
+      ]
     },
     "accum": {
-      "kind": "code",
+      "inputs": {
+        "v": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
       "params": {
-        "limit": "Num"
+        "limit": {
+          "type": "int",
+          "values": [
+            3,
+            5,
+            10
+          ]
+        }
       },
       "state": {
         "total": {
-          "type": "Num",
+          "type": "int",
+          "min": 0,
+          "max": "limit",
           "init": 0
         }
       },
-      "in": {
-        "v": "Num"
-      },
-      "out": {
-        "accepted": "bool",
-        "total": "Num"
-      },
-      "rule": "if total + v <= limit: total = total + v, accepted = true; else total unchanged, accepted = false",
-      "invariant": "0 <= total and total <= limit"
-    },
-    "group": {
-      "kind": "graph",
-      "params": {
-        "limit": "Num"
-      },
-      "in": {
-        "x": "Num"
-      },
-      "out": {
-        "accepted": "bool",
-        "total": "Num"
-      },
-      "nodes": {
-        "d": {
-          "use": "double"
+      "outputs": {
+        "accepted": {
+          "type": "bool",
+          "values": [
+            false,
+            true
+          ]
         },
-        "a": {
-          "use": "accum",
-          "params": {
-            "limit": "$limit"
-          }
+        "out": {
+          "type": "int",
+          "min": 0,
+          "max": "limit"
         }
       },
-      "edges": [
-        [
-          "self.x",
-          "d.x"
-        ],
-        [
-          "d.y",
-          "a.v"
-        ],
-        [
-          "a.accepted",
-          "self.accepted"
-        ],
-        [
-          "a.total",
-          "self.total"
-        ]
-      ]
+      "conditions": [
+        "accepted == (total + v <= limit)",
+        "total_next == (if (accepted) total + v else total)",
+        "out == total_next"
+      ],
+      "invariant": "0 <= total and total <= limit"
     }
   },
-  "root": {
-    "in": {
-      "left": "Num",
-      "right": "Num"
-    },
-    "out": {
-      "left_accepted": "bool",
-      "left_total": "Num",
-      "right_accepted": "bool",
-      "right_total": "Num"
-    },
-    "nodes": {
-      "g1": {
-        "use": "group",
-        "params": {
-          "limit": 10
-        }
-      },
-      "g2": {
-        "use": "group",
-        "params": {
-          "limit": 5
-        }
+  "nodes": {
+    "s": {
+      "use": "share",
+      "inputs": {
+        "n": "root.n"
       }
     },
-    "edges": [
-      [
-        "self.left",
-        "g1.x"
-      ],
-      [
-        "self.right",
-        "g2.x"
-      ],
-      [
-        "g1.accepted",
-        "self.left_accepted"
-      ],
-      [
-        "g1.total",
-        "self.left_total"
-      ],
-      [
-        "g2.accepted",
-        "self.right_accepted"
-      ],
-      [
-        "g2.total",
-        "self.right_total"
-      ]
-    ]
+    "first": {
+      "use": "accum",
+      "params": {
+        "limit": 10
+      },
+      "inputs": {
+        "v": "s.a"
+      }
+    },
+    "second": {
+      "use": "accum",
+      "params": {
+        "limit": 5
+      },
+      "inputs": {
+        "v": "s.b"
+      }
+    }
   }
 }

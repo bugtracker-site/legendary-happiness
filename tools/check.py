@@ -1,67 +1,125 @@
-"""Scope gate, restricted node syntax, and trace replay with localization."""
-import json,re,subprocess,sys
+"""Trusted-base proposal gate and exhaustive isolated contract checks."""
+import itertools,json,re,subprocess,sys,tempfile
 from pathlib import Path
-class Rejected(Exception): pass
+from generate import inputs,outputs,domain,contract,lit,rusttype,validate
 
-def gate(definition,changed):
-    allowed="nodes/"+definition+".rs"
-    for path in changed:
-        if path!=allowed:
-            raise Rejected(f"NODO DESCONOCIDO | scope: {path} not allowed for {definition} | input: proposal")
-    src=Path(allowed).read_text()
-    src=re.sub(r"//[^\n]*|/\*[\s\S]*?\*/","",src)
-    # Deliberately narrow arithmetic/boolean Rust subset; no paths, strings, macros,
-    # imports, external calls, attributes, global items or arbitrary identifiers.
-    m=re.fullmatch(r"\s*pub\s+fn\s+run\s*\(([^()]*)\)\s*->\s*\(([^()]*)\)\s*\{([\s\S]*)\}\s*",src)
-    if not m:
-        raise Rejected(f"{definition} | node purity: signature/body subset | input: source")
-    params=set(re.findall(r"(\w+)\s*:",m[1]))
-    body=m[3]
-    words=set(re.findall(r"[A-Za-z_]\w*",body))
-    if words-params-{"if","else","true","false","return"} or re.search(r"[^A-Za-z0-9_\s+*/%<>=!&|(),{};-]",body) or "::" in body or re.search(r"\w+\s*\(",body):
-        raise Rejected(f"{definition} | node purity: forbidden operation | input: source")
+class Rejected(Exception):pass
+class Blocked(Exception):pass
+def process(args,**kw):
+    return subprocess.run(args,text=True,capture_output=True,**kw)
 
-def value(v):
-    if isinstance(v,dict) and "#bigint" in v: return int(v["#bigint"])
-    return v
+def checked(args,**kw):
+    p=process(args,**kw)
+    if p.returncode:raise Blocked("command failed: "+" ".join(map(str,args))+"\n"+p.stdout+p.stderr)
+    return p.stdout
 
-def render(v):
-    return str(v).lower()
+def combinations(d):
+    items=inputs(d)
+    def walk(i,env):
+        if i==len(items):
+            yield tuple(env[k] for k,_ in items);return
+        k,s=items[i]
+        for v in domain(s,env):yield from walk(i+1,dict(env,**{k:v}))
+    return list(walk(0,{}))
 
-def compare(traces, binary="target/debug/puente"):
-    m=json.loads(Path("generated/map.json").read_text())
-    inp=[]; expected=[]
-    for trace in traces:
-        inp.append("")
-        for s in trace["states"][1:]:
-            s={k:value(v) for k,v in s.items()}
-            port,val=s["last_port"],s["last_value"]
-            inp.append(f"{port} {val}")
-            expected.append((port,val,s))
-    p=subprocess.run([binary],input="\n".join(inp)+"\n",text=True,capture_output=True,check=True)
-    rows=p.stdout.splitlines()
-    if len(rows)!=len(expected): raise RuntimeError("replay row count mismatch")
-    for row,(port,val,s) in zip(rows,expected):
-        actual=row.split(",")
-        if len(actual)!=len(m["fields"]): raise RuntimeError("snapshot width mismatch")
-        for k,a in zip(m["fields"],actual):
-            if a!=render(s[k]):
-                path=m["owners"][k]
-                node=m["nodes"].get(path,{})
-                raise Rejected(f"{path} ({node.get('definition','unknown')}) | rule: {node.get('rule','output mismatch')} | input: {m['ports'][port]} {val} | {k}: expected {render(s[k])}, got {a}")
-    return len(expected)
+def lexical(name,source):
+    # Conservative lexer: comments and strings are consumed as complete tokens.
+    # Raw identifiers retain their identifier; forbidden syntax is never removed
+    # from executable text by a word-list that attempts to infer purity.
+    token=re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|r(#+)"[\s\S]*?"\1|r"[^"]*"|"(?:\\.|[^"\\])*"|r#[A-Za-z_]\w*|[A-Za-z_]\w*|[^\s]',re.M)
+    forbidden={"extern","include","include_str","include_bytes","env","option_env","static","mod","#"}
+    for m in token.finditer(source):
+        x=m.group()
+        if x.startswith(("//","/*",'"','r"')) or re.match(r'^r#+"',x):continue
+        if x.removeprefix("r#") in forbidden:
+            raise Rejected(f"{name}: purity forbidden syntax {x}; input=source state=source")
 
-def check(definition,changed,traces):
-    gate(definition,changed)
-    subprocess.run(["cargo","build","--locked","--quiet"],check=True)
-    return compare(traces)
+def compile_rows(name,d,source,rows):
+    lexical(name,source)
+    with tempfile.TemporaryDirectory() as td:
+        p=Path(td); lib=p/"node.rs"
+        lib.write_text("#![no_std]\n#![forbid(unsafe_code)]\n"+source)
+        cmd=["rustc","--edition=2021","--crate-type=rlib","--crate-name=isolated",str(lib),"-o",str(p/"libisolated.rlib")]
+        res=process(cmd)
+        if res.returncode:
+            raise Rejected(f"{name}: isolated no_std/forbid(unsafe_code) compilation rejected; input=source state=source\n"+res.stderr)
+        args=inputs(d); outs=outputs(d)
+        parse=[]
+        for i,(k,s) in enumerate(args):parse.append(f"let {k}: {rusttype(s)} = words[{i}].parse().unwrap();")
+        names=[f"o{i}" for i in range(len(outs))]
+        body="use std::io::{self, BufRead};\nfn main(){ for line in io::stdin().lock().lines(){let line=line.unwrap();let words:Vec<&str>=line.split_whitespace().collect();\n"
+        body+="\n".join(parse)+"\nlet ("+", ".join(names)+",)=isolated::run("+", ".join(k for k,_ in args)+");\n"
+        body+='println!("'+",".join("{}" for _ in names)+'",'+", ".join(names)+");}}\n"
+        runner=p/"runner.rs";runner.write_text(body)
+        res=process(["rustc","--edition=2021",str(runner),"--extern",f"isolated={p/'libisolated.rlib'}","-o",str(p/"runner")])
+        if res.returncode:raise Rejected(f"{name}: signature mismatch; input=source state=source\n"+res.stderr)
+        res=process([str(p/"runner")],input="\n".join(" ".join(map(lit,row)) for row in rows)+"\n",timeout=30)
+        if res.returncode:raise Rejected(f"{name}: execution failure; input=domain state=domain\n"+res.stderr)
+        result=[]
+        for line in res.stdout.splitlines():
+            vals=line.split(",")
+            if len(vals)!=len(outs):raise Blocked("output arity")
+            result.append(tuple(v=="true" if s["type"]=="bool" else int(v) for v,(_,s) in zip(vals,outs)))
+        if len(result)!=len(rows):raise Blocked("output row count")
+        return result
+
+def quint_check(name,d,rows,result):
+    # All concrete inputs and outputs are supplied to Quint, not interpreted in Python.
+    with tempfile.TemporaryDirectory() as td:
+        p=Path(td)/"contracts.qnt"
+        def evaluate(ids):
+            lines=["module Contracts {","  "+contract(name,d)]
+            for i in ids:
+                args=", ".join(map(lit,rows[i]+result[i]))
+                lines.append(f"  run row_{i:04d}Test = assert(holds_{name}({args}))")
+            p.write_text("\n".join(lines+["}"])+"\n")
+            return process(["quint","test",str(p),"--verbosity","2"],timeout=90)
+        all_ids=list(range(len(rows)));r=evaluate(all_ids)
+        if r.returncode==0:return
+        log=r.stdout+"\n"+r.stderr
+        # Diagnose using a separate successful typecheck, then identify failed rows.
+        t=process(["quint","typecheck",str(p)])
+        if t.returncode:raise Blocked("Quint contract module invalid\n"+t.stdout+t.stderr)
+        # Confirm a concrete failing row by recursively checking the same tests.
+        ids=all_ids
+        while len(ids)>1:
+            mid=len(ids)//2
+            sub=ids[:mid]
+            if evaluate(sub).returncode:ids=sub
+            else:ids=ids[mid:]
+        final=evaluate(ids)
+        if final.returncode==0:raise Blocked("Quint test failure could not be localized\n"+log)
+        i=ids[0]; args=dict(zip((k for k,_ in inputs(d)),rows[i]))
+        state={k:args[k] for k in d.get("state",{})}
+        ins={k:args[k] for k in d["inputs"]}
+        params={k:args[k] for k in d.get("params",{})}
+        raise Rejected(f"{name}: Quint contract failure; input={ins} params={params} state={state} result={dict(zip((k for k,_ in outputs(d)),result[i]))}\n"+final.stdout+final.stderr)
+
+def isolated(name,d,source):
+    rows=combinations(d);result=compile_rows(name,d,source,rows)
+    quint_check(name,d,rows,result)
+    print(f"ISOLATED {name} {len(rows)} combinations PASS",flush=True)
+    return dict(zip(rows,result))
+
+def git(*args):
+    return checked(["git",*args]).strip()
+
+def proposal(base,head):
+    # The workflow checks out base before invoking this file.
+    if git("rev-parse","HEAD")!=git("rev-parse",base):raise Blocked("gate is not running from base")
+    g=json.loads(git("show",base+":graph.json"))
+    changes=git("diff","--no-renames","--name-only",base,head).splitlines()
+    allowed={"nodes/"+n+".rs":n for n in g["definitions"]}
+    if len(changes)!=1 or changes[0] not in allowed:
+        raise Rejected("SCOPE REJECTED: "+repr(changes)+"; exactly one node .rs required")
+    path=changes[0];name=allowed[path]
+    status=git("diff","--no-renames","--name-status",base,head)
+    if status!="M\t"+path:raise Rejected("SCOPE REJECTED: expected modification, got "+status)
+    source=git("show",head+":"+path)
+    isolated(name,g["definitions"][name],source)
+    print("PROPOSAL PASS",name,flush=True)
 
 if __name__=="__main__":
-    try:
-        definition=sys.argv[1]
-        changed=json.loads(sys.argv[2])
-        traces=[json.loads(p.read_text()) for p in Path(sys.argv[3]).glob("*.itf.json")]
-        if not traces: raise RuntimeError("no traces")
-        print("checked steps:",check(definition,changed,traces))
-    except Rejected as e: print(e); sys.exit(1)
-    except Exception as e: print("NODO DESCONOCIDO |",e); sys.exit(2)
+    try:proposal(*sys.argv[1:])
+    except Rejected as e:print(e);sys.exit(1)
+    except Exception as e:print("BLOQUEADO",e);sys.exit(2)

@@ -1,51 +1,44 @@
 [
   [
-    "left",
+    5,
+    true,
     3,
+    true,
+    2
+  ],
+  [
+    5,
     true,
     6,
-    0
-  ],
-  [
-    "left",
-    2,
     true,
-    10,
-    0
+    4
   ],
   [
-    "right",
-    1,
+    4,
     true,
-    10,
-    2
+    8,
+    false,
+    4
   ],
   [
-    "right",
+    6,
+    false,
+    8,
+    false,
+    4
+  ],
+  [
     3,
-    false,
-    10,
-    2
-  ],
-  [
-    "left",
-    1,
-    false,
-    10,
-    2
-  ],
-  [
-    "right",
-    1,
     true,
     10,
-    4
+    true,
+    5
   ],
   [
-    "right",
     1,
     false,
     10,
-    4
+    true,
+    5
   ]
 ]

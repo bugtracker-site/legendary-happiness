@@ -1,19 +1,21 @@
-name: Prueba puente grafo Quint Rust
+name: Ronda 2 - contratos y compuerta
 on:
   push:
-    paths-ignore:
-      - REPORT.md
-  workflow_dispatch:
+    branches: [ronda-2]
+    paths-ignore: [REPORT.md]
+  pull_request:
+    branches: [ronda-2]
 permissions:
   contents: read
 jobs:
-  check:
+  experiment:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Herramientas
+      - name: Toolchain
         run: |
           npm install -g @informalsystems/quint@0.35.0
           rustup toolchain install stable --profile minimal
@@ -29,14 +31,41 @@ jobs:
           quint --version
           java -version
           rustc --version
-          cargo --version
           python3 --version
-      - name: P1 a P9
+      - name: R1 R2 R3 R4 R6 R7
         run: python3 -u tests/run_cases.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: evidencia
-          path: |
-            REPORT.md
-            generated/
+          name: generated
+          path: generated/
+  proposal:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Checkout trusted base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git checkout --detach "$BASE"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Toolchain
+        run: |
+          npm install -g @informalsystems/quint@0.35.0
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Trusted-base scope and contract
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -u tools/check.py "$BASE" "$HEAD_SHA"

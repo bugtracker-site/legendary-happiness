@@ -1,9 +1,5 @@
-# Prueba del puente grafo → Quint → Rust
-
-Experimento técnico; no es un producto.
-El grafo y el escenario son los datos fijos.
-El generador determinista crea Quint, el cableado Rust y el mapa de rutas.
-Los nodos editables contienen únicamente sus funciones.
-GitHub Actions ejecuta P1–P9 con Quint 0.35.0, Java 21 y Rust estable.
-Los resultados se registran en REPORT.md y en los logs de Actions.
-El workflow también admite ejecución manual desde la pestaña Actions.
+# Ronda 2
+Prueba técnica de contratos Quint y validación aislada de nodos Rust.
+Ejecutar en CI con Quint 0.35.0, Java 21, Rust estable y Python estándar.
+El generador copia expresiones Quint; el código de los nodos no se deriva de ellas.
+La compuerta compara base y propuesta mediante Git y ejecuta el script de la base.

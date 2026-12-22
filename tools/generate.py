@@ -1,172 +1,145 @@
-"""Deterministic compiler for this experiment's acyclic, single-event graph subset."""
-import json, re, sys
+"""Finite contract compiler. No implementation formulas are translated."""
+import json, sys
 from pathlib import Path
 
-def literal(v):
-    return str(v).lower() if isinstance(v, bool) else str(v)
+def fields(d, kinds):
+    return [(k,s) for kind in kinds for k,s in d.get(kind,{}).items()]
 
-def generate(graph_path="graph.json", output="generated"):
-    g = json.loads(Path(graph_path).read_text())
-    defs, aliases = g["definitions"], g["types"]
-    nodes, wires, types = {}, {}, {}
-    def typ(t):
-        return aliases.get(t, t)
-    def expand(path, spec, params):
-        for port, t in spec["in"].items():
-            types[path+"/in/"+port] = typ(t)
-        for port, t in spec["out"].items():
-            types[path+"/out/"+port] = typ(t)
-        if spec.get("kind") == "code":
-            nodes[path] = (spec, params)
-            return
-        for name, ref in spec["nodes"].items():
-            d = defs[ref["use"]]
-            bindings = {k: params[v[1:]] if isinstance(v,str) and v.startswith("$") else v
-                        for k,v in ref.get("params",{}).items()}
-            expand(path+"/"+name, d, bindings)
-        def endpoint(s, source):
-            n,p = s.split(".")
-            return path+("/in/" if source else "/out/")+p if n=="self" else path+"/"+n+("/out/" if source else "/in/")+p
-        for a,b in spec["edges"]:
-            x,y = endpoint(a,True), endpoint(b,False)
-            if types[x]!=types[y]:
-                raise ValueError(f"incompatible connection {x} ({types[x]}) -> {y} ({types[y]})")
-            if y in wires:
-                raise ValueError("multiple drivers: "+y)
-            wires[y] = x
-    expand("root", g["root"], {})
-    def source(p):
-        seen=set()
-        while p in wires:
-            if p in seen: raise ValueError("cycle: "+p)
-            seen.add(p)
-            p=wires[p]
-        return p
-    names, fields, initial, owner, rulemap, signatures = {}, {}, {}, {}, {}, {}
-    def add(path,t,value,who):
-        key=path.replace("/","__")
-        if key in fields: raise ValueError("identifier collision: "+key)
-        names[path]=key
-        fields[key]=t
-        initial[key]=literal(value)
-        owner[key]=who
-        return key
-    for p,(d,params) in nodes.items():
-        definition=next(k for k,v in defs.items() if v is d)
-        rulemap[p]={"definition":definition,"rule":d["rule"],"params":params}
-        for k,t in d["out"].items():
-            add(p+"/out/"+k,typ(t),False if typ(t)=="bool" else 0,p)
-        for k,s in d.get("state",{}).items():
-            add(p+"/state/"+k,typ(s["type"]),s["init"],p)
-        signatures[definition]=[typ(t) for t in d["in"].values()]+[typ(t) for t in d.get("params",{}).values()]+[typ(s["type"]) for s in d.get("state",{}).values()]
-    for k,t in g["root"]["out"].items():
-        add("root/out/"+k,typ(t),False if typ(t)=="bool" else 0,"NODO DESCONOCIDO")
-    fields.update(last_port="int",last_value="int")
-    initial.update(last_port="-1",last_value="0")
-    owner.update(last_port="NODO DESCONOCIDO",last_value="NODO DESCONOCIDO")
-    def substitute(expr,env):
-        def sub(m):
-            word=m.group()
-            if word in ("true","false","and","or","not"): return word
-            if word not in env: raise ValueError("unknown rule identifier: "+word)
-            return "("+env[word]+")"
-        return re.sub(r"[A-Za-z_][A-Za-z_0-9]*",sub,expr)
-    def assignments(s,env):
-        result={}
-        for item in s.split(","):
-            item=item.strip()
-            if item.endswith(" unchanged"):
-                k=item.split()[0]; result[k]=env[k]
-            else:
-                k,v=map(str.strip,item.split("=",1))
-                result[k]=substitute(v,env)
-        return result
-    def formulas(d,env):
-        r=d["rule"]
-        if r.startswith("if "):
-            m=re.fullmatch(r"if (.+?): (.+?); else (.+)",r)
-            if not m: raise ValueError("unsupported conditional")
-            cond=substitute(m[1],env)
-            a,b=assignments(m[2],env),assignments(m[3],env)
-            if a.keys()!=b.keys(): raise ValueError("branch outputs differ")
-            return {k:f"if ({cond}) {a[k]} else {b[k]}" for k in a}
-        return assignments(r,env)
-    rt={"int":"i64","bool":"bool"}
+def inputs(d):
+    return fields(d,("inputs","params","state"))
+
+def outputs(d):
+    return fields(d,("outputs",))+[(k+"_next",s) for k,s in d.get("state",{}).items()]
+
+def lit(v):
+    return str(v).lower() if isinstance(v,bool) else str(v)
+
+def bound(v, env):
+    return env[v] if isinstance(v,str) else lit(v)
+
+def qset(s,env):
+    if "values" in s:return "Set("+", ".join(map(lit,s["values"]))+")"
+    return f"{bound(s['min'],env)}.to({bound(s['max'],env)})"
+
+def domain(s,env):
+    if "values" in s:return s["values"]
+    def b(v):return env[v] if isinstance(v,str) else v
+    return range(b(s["min"]),b(s["max"])+1)
+
+def validate(g):
+    nodes,defs,root=g["nodes"],g["definitions"],g["root"]
+    def source_type(src):
+        a,b=src.split(".")
+        return (root["inputs"][b] if a=="root" else defs[nodes[a]["use"]]["outputs"][b])["type"]
+    for name,n in nodes.items():
+        d=defs[n["use"]]
+        for port,s in d["inputs"].items():
+            if port not in n["inputs"]:raise ValueError(f"{name}: unconnected input {port}")
+            src=n["inputs"][port]
+            try:
+                if source_type(src)!=s["type"]:raise ValueError(f"{name}: incompatible {src} -> {name}.{port}")
+            except KeyError:raise ValueError(f"{name}: unconnected source {src}")
+        if set(n["inputs"])!=set(d["inputs"]):raise ValueError(f"{name}: unexpected inputs")
+    order=[]; active=set(); origins={}
+    def visit(name):
+        if name in active:raise ValueError(f"{name}: cycle")
+        if name in origins:return origins[name]
+        active.add(name); roots=set()
+        for src in nodes[name]["inputs"].values():
+            a,b=src.split(".")
+            roots.update([b] if a=="root" else visit(a))
+        if len(roots)!=1:raise ValueError(f"{name}: inputs from different root ports {sorted(roots)}")
+        active.remove(name); origins[name]=roots; order.append(name)
+        return roots
+    for name in sorted(nodes):visit(name)
+    for k,v in root["outputs"].items():source_type(v)
+    return order,origins
+
+def contract(name,d):
+    args=inputs(d)+outputs(d)
+    params=", ".join(f"{k}: {s['type']}" for k,s in args)
+    env={k:k for k,_ in args}
+    conditions=list(d["conditions"])
+    # Output domains are part of the contract, not a calculation of output values.
+    conditions += [f"{k}.in({qset(s,env)})" for k,s in outputs(d)]
+    return "pure def holds_"+name+"("+params+"): bool = and {\n    "+",\n    ".join(conditions)+"\n  }"
+
+def choices(name,d):
+    ins=inputs(d); outs=outputs(d)
+    params=", ".join(f"{k}: {s['type']}" for k,s in ins)
+    env={k:k for k,_ in ins}
+    sets=", ".join(qset(s,env) for _,s in outs)
+    actual=[k for k,_ in ins]+[f"candidate._{i+1}" for i in range(len(outs))]
+    return f"pure def choices_{name}({params}) = tuples({sets}).filter(candidate => holds_{name}("+", ".join(actual)+"))"
+
+def rusttype(s):return {"int":"i64","bool":"bool"}[s["type"]]
+def generate(graph_path="graph.json", dest="generated"):
+    g=json.loads(Path(graph_path).read_text()); order,origins=validate(g)
+    root,nodes,defs=g["root"],g["nodes"],g["definitions"]
+    out=Path(dest);out.mkdir(parents=True,exist_ok=True)
     q=["module Bridge {"]
-    q += [f"  var {k}: {t}" for k,t in fields.items()]
-    q += ["  action init = all {",",\n".join(f"    {k}' = {v}" for k,v in initial.items()),"  }"]
-    inv=[]
-    for p,(d,params) in nodes.items():
+    for name,d in sorted(defs.items()):
+        q+=["  "+contract(name,d),"  "+choices(name,d)]
+    # Keep root-visible outputs and all state; use aliases to preserve invariant text.
+    variables={}; initial={}; states={}
+    for name in order:
+        d=defs[nodes[name]["use"]]
+        states[name]={}
+        for k,s in d.get("state",{}).items():
+            field=name+"__"+k;states[name][k]=field
+            variables[field]=s;initial[field]=s["init"]
+    for k,src in root["outputs"].items():
+        n,p=src.split(".");s=defs[nodes[n]["use"]]["outputs"][p]
+        variables["root__"+k]=s;initial["root__"+k]=False if s["type"]=="bool" else 0
+    q += [f"  var {k}: {s['type']}" for k,s in variables.items()]
+    q += ["  action init = all {",",\n".join(f"    {k}' = {lit(v)}" for k,v in initial.items()),"  }"]
+    invariants=[]
+    for name in order:
+        d=defs[nodes[name]["use"]]
+        if states[name]:
+            q.append("  val "+name+" = { "+", ".join(f"{k}: {v}" for k,v in states[name].items())+" }")
         if "invariant" in d:
-            env={k:literal(v) for k,v in params.items()}
-            env.update({k:names[p+"/state/"+k] for k in d.get("state",{})})
-            inv.extend(substitute(part,env) for part in d["invariant"].split(" and "))
-    q += ["  val inv = and {",",\n".join("    "+i for i in inv) if inv else "    true","  }"]
+            args=fields(d,("params","state"))
+            q.append("  pure def inv_"+name+"("+", ".join(f"{k}: {s['type']}" for k,s in args)+"): bool = "+d["invariant"])
+            values=[lit(v) for v in nodes[name].get("params",{}).values()]+list(states[name].values())
+            invariants.append("inv_"+name+"("+", ".join(values)+")")
+    if root.get("invariant"):invariants.append(root["invariant"])
+    q += ["  val inv = and {",",\n".join("    "+i for i in invariants),"  }"]
     rust=["#![allow(non_snake_case)]","use std::io::{self, BufRead};"]
-    for definition in signatures:
-        rust.append(f'#[path = "../nodes/{definition}.rs"] mod node_{definition};')
-    rust += ["#[derive(Clone, Debug)]","pub struct Machine {"]+[f"    pub {k}: {rt[t]}," for k,t in fields.items()]+["}","impl Default for Machine {"," fn default() -> Self { Self {"]
-    rust += [f"    {k}: {v}," for k,v in initial.items()]+[" } }","}","impl Machine {"," pub fn step(&mut self, port: i64, value: i64) {","  assert!((1..=3).contains(&value));","  match port {"]
-    ports=list(g["root"]["in"])
-    for idx,port in enumerate(ports):
-        available={f"root/in/{port}":("value","value")}
-        pending=list(nodes)
-        qvals=[]; updates={}; code=[]
-        while pending:
-            progress=False
-            for p in pending[:]:
-                d,params=nodes[p]
-                ins=[source(p+"/in/"+k) for k in d["in"]]
-                if not all(s in available for s in ins): continue
-                progress=True; pending.remove(p)
-                qe={k:available[s][0] for k,s in zip(d["in"],ins)}
-                re_={k:available[s][1] for k,s in zip(d["in"],ins)}
-                qe.update({k:literal(v) for k,v in params.items()}); re_.update({k:literal(v) for k,v in params.items()})
-                for k in d.get("state",{}):
-                    field=names[p+"/state/"+k]
-                    qe[k]=field; re_[k]="self."+field
-                exprs=formulas(d,qe)
-                args=[re_[k] for k in d["in"]]+[re_[k] for k in d.get("params",{})]+[re_[k] for k in d.get("state",{})]
-                targets=[]
-                for kind,keys in [("out",d["out"]),("state",d.get("state",{}))]:
-                    for k in keys:
-                        field=names[p+"/"+kind+"/"+k]
-                        local="new__"+field
-                        qvals.append(f"    val {local} = {exprs[k]}")
-                        updates[field]=local
-                        targets.append(local)
-                        if kind=="out": available[p+"/out/"+k]=(local,local)
-                definition=rulemap[p]["definition"]
-                code.append("    let ("+", ".join(targets)+",) = node_"+definition+"::run("+", ".join(args)+");")
-                for local in targets:
-                    code.append("    self."+local.removeprefix("new__")+" = "+local+";")
-            if not progress: break
-        for k in g["root"]["out"]:
-            s=source("root/out/"+k)
-            if s in available:
-                field=names["root/out/"+k]
-                updates[field]=available[s][0]
-                code.append(f"    self.{field} = {available[s][1]};")
-        updates.update(last_port=str(idx),last_value="value")
-        q += [f"  action event_{idx} = {{","    nondet value = Set(1, 2, 3).oneOf()"]+qvals+["    all {",",\n".join(f"      {k}' = {updates.get(k,k)}" for k in fields),"    }","  }"]
-        rust += [f"   {idx} => {{"]+code+[f"    self.last_port = {idx};","    self.last_value = value;","   }"]
-    q += ["  action step = any {",",\n".join(f"    event_{i}" for i in range(len(ports))),"  }","}"]
-    rust += ['   _ => panic!("unknown port"),',"  }"," }"," pub fn snapshot(&self) -> String {",'  format!("'+",".join("{}" for _ in fields)+'", '+", ".join("self."+k for k in fields)+")"," }","}","fn main() {"," let mut m = Machine::default();"," for line in io::stdin().lock().lines() {","  let line = line.unwrap();","  let p: Vec<i64> = line.split_whitespace().map(|s|s.parse().unwrap()).collect();","  if p.is_empty() { m = Machine::default(); continue; }","  m.step(p[0],p[1]);","  println!(\"{}\",m.snapshot());"," }","}"]
-    out=Path(output); out.mkdir(parents=True,exist_ok=True)
+    for name in sorted(defs):rust.append(f'#[path = "../nodes/{name}.rs"] mod node_{name};')
+    rust+=["fn main() {"]+[f" let mut {k}: {rusttype(s)} = {lit(initial[k])};" for k,s in variables.items()]
+    rust+=[" for line in io::stdin().lock().lines() {","  let line = line.unwrap();","  let parts: Vec<i64> = line.split_whitespace().map(|x| x.parse().unwrap()).collect();","  if parts.is_empty() {"]
+    rust += [f"    {k} = {lit(v)};" for k,v in initial.items()]+["    continue;","  }","  let value = parts[1];","  match parts[0] {"]
+    mapping={"order":order,"states":states,"fields":list(variables),"ports":list(root["inputs"]),"events":{}}
+    for i,(port,s) in enumerate(root["inputs"].items()):
+        qa={f"root.{port}":"value"}; ra=dict(qa); updates={}; rc=[]
+        q += [f"  action event_{i} = {{",f"    nondet value = {qset(s,{})}.oneOf()"]
+        for name in order:
+            if port not in origins[name]:continue
+            n=nodes[name];d=defs[n["use"]]
+            qi=[qa[n["inputs"][k]] for k in d["inputs"]]+[lit(n["params"][k]) for k in d.get("params",{})]+list(states[name].values())
+            ri=[ra[n["inputs"][k]] for k in d["inputs"]]+[lit(n["params"][k]) for k in d.get("params",{})]+list(states[name].values())
+            candidate="pick__"+name
+            q.append(f"    nondet {candidate} = choices_{n['use']}("+", ".join(qi)+").oneOf()")
+            targets=[]
+            for j,(k,_) in enumerate(outputs(d)):
+                local=f"new__{name}__{k}";targets.append(local)
+                q.append(f"    val {local} = {candidate}._{j+1}")
+                if k in d["outputs"]:qa[name+"."+k]=local;ra[name+"."+k]=local
+                else:updates[states[name][k.removesuffix("_next")]]=local
+            rc.append("    let ("+", ".join(targets)+",) = node_"+n["use"]+"::run("+", ".join(ri)+");")
+        for k,src in root["outputs"].items():
+            if src in qa:updates["root__"+k]=qa[src]
+        q += ["    all {",",\n".join(f"      {k}' = {updates.get(k,k)}" for k in variables),"    }","  }"]
+        rust += [f"   {i} => {{"]+rc+[f"    {k} = {v};" for k,v in updates.items()]+["   }"]
+        mapping["events"][port]={"nodes":[n for n in order if port in origins[n]]}
+    q += ["  action step = any {",",\n".join(f"    event_{i}" for i in range(len(root["inputs"]))),"  }","}"]
+    rust += ['   _ => panic!("invalid port"),',"  }",'  println!("'+",".join("{}" for _ in variables)+'", '+", ".join(variables)+");"," }","}"]
     (out/"bridge.qnt").write_text("\n".join(q)+"\n")
     (out/"main.rs").write_text("\n".join(rust)+"\n")
-    mapping={"fields":list(fields),"types":fields,"owners":owner,"nodes":rulemap,"ports":ports,"names":names,"initial":initial,"signatures":signatures}
     (out/"map.json").write_text(json.dumps(mapping,indent=2)+"\n")
-    # Test-only adapter for Quint Connect, with dependencies isolated in a temporary crate.
-    c=["use quint_connect::*;","use serde::Deserialize;","#[path = \"main.rs\"] mod implementation;","#[derive(Debug, PartialEq, Deserialize)]","struct Model {"]
-    c += [f" {k}: {rt[t]}," for k,t in fields.items()]+["}","#[derive(Default)] struct BridgeDriver { m: implementation::Machine }","impl State<BridgeDriver> for Model {"," fn from_driver(d: &BridgeDriver) -> Result<Self> { Ok(Self {"]
-    c += [f" {k}: d.m.{k}," for k in fields]+[" }) }","}","impl Driver for BridgeDriver {"," type State = Model;"," fn step(&mut self, step: &Step) -> Result {","  switch!(step {","   init => { self.m = implementation::Machine::default(); },"]
-    c += [f"   event_{i}(value) => {{ self.m.step({i}, value); }}," for i in range(len(ports))]
-    c += ["  })"," }","}","#[quint_run(spec = \"generated/bridge.qnt\", max_samples = 100, max_steps = 20)]","fn replay() -> impl Driver { BridgeDriver::default() }"]
-    (out/"connect.rs").write_text("\n".join(c)+"\n")
     return mapping
 
 if __name__=="__main__":
-    try: generate(*sys.argv[1:])
-    except (ValueError,KeyError) as e:
-        print(e,file=sys.stderr); sys.exit(1)
+    try:generate(*sys.argv[1:])
+    except (ValueError,KeyError) as e:print(e,file=sys.stderr);sys.exit(1)
