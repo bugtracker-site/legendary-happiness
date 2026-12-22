@@ -1,0 +1,56 @@
+{
+  "P3": {
+    "node": "double",
+    "replace": [
+      "2 * x",
+      "3 * x"
+    ]
+  },
+  "P4": {
+    "node": "accum",
+    "replace": [
+      "if total + v <= limit",
+      "if true"
+    ]
+  },
+  "P5a": {
+    "node": "double",
+    "changed": [
+      "nodes/double.rs",
+      "graph.json"
+    ]
+  },
+  "P5b": {
+    "node": "double",
+    "body": "pub fn run(x: i64) -> (i64,) { let _ = std::fs::read_to_string(\"graph.json\"); (2 * x,) }\n"
+  },
+  "P6": {
+    "node": "double",
+    "comment": "// valid manual edit\n"
+  },
+  "P7": {
+    "definition": "accum",
+    "port": "v",
+    "type": "text"
+  },
+  "P8": {
+    "port": "left"
+  },
+  "P9": {
+    "definitions": {
+      "double": "twice",
+      "accum": "counter",
+      "group": "bundle"
+    },
+    "nodes": {
+      "g1": "alpha",
+      "g2": "beta",
+      "d": "transform",
+      "a": "store"
+    },
+    "limits": [
+      8,
+      3
+    ]
+  }
+}

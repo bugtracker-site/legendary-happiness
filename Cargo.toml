@@ -1,0 +1,8 @@
+[package]
+name = "prueba-puente"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "puente"
+path = "generated/main.rs"

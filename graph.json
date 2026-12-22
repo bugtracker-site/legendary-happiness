@@ -1,0 +1,132 @@
+{
+  "types": {
+    "Num": "int"
+  },
+  "definitions": {
+    "double": {
+      "kind": "code",
+      "in": {
+        "x": "Num"
+      },
+      "out": {
+        "y": "Num"
+      },
+      "rule": "y = 2 * x"
+    },
+    "accum": {
+      "kind": "code",
+      "params": {
+        "limit": "Num"
+      },
+      "state": {
+        "total": {
+          "type": "Num",
+          "init": 0
+        }
+      },
+      "in": {
+        "v": "Num"
+      },
+      "out": {
+        "accepted": "bool",
+        "total": "Num"
+      },
+      "rule": "if total + v <= limit: total = total + v, accepted = true; else total unchanged, accepted = false",
+      "invariant": "0 <= total and total <= limit"
+    },
+    "group": {
+      "kind": "graph",
+      "params": {
+        "limit": "Num"
+      },
+      "in": {
+        "x": "Num"
+      },
+      "out": {
+        "accepted": "bool",
+        "total": "Num"
+      },
+      "nodes": {
+        "d": {
+          "use": "double"
+        },
+        "a": {
+          "use": "accum",
+          "params": {
+            "limit": "$limit"
+          }
+        }
+      },
+      "edges": [
+        [
+          "self.x",
+          "d.x"
+        ],
+        [
+          "d.y",
+          "a.v"
+        ],
+        [
+          "a.accepted",
+          "self.accepted"
+        ],
+        [
+          "a.total",
+          "self.total"
+        ]
+      ]
+    }
+  },
+  "root": {
+    "in": {
+      "left": "Num",
+      "right": "Num"
+    },
+    "out": {
+      "left_accepted": "bool",
+      "left_total": "Num",
+      "right_accepted": "bool",
+      "right_total": "Num"
+    },
+    "nodes": {
+      "g1": {
+        "use": "group",
+        "params": {
+          "limit": 10
+        }
+      },
+      "g2": {
+        "use": "group",
+        "params": {
+          "limit": 5
+        }
+      }
+    },
+    "edges": [
+      [
+        "self.left",
+        "g1.x"
+      ],
+      [
+        "self.right",
+        "g2.x"
+      ],
+      [
+        "g1.accepted",
+        "self.left_accepted"
+      ],
+      [
+        "g1.total",
+        "self.left_total"
+      ],
+      [
+        "g2.accepted",
+        "self.right_accepted"
+      ],
+      [
+        "g2.total",
+        "self.right_total"
+      ]
+    ]
+  }
+}

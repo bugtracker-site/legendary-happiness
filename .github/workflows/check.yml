@@ -1,0 +1,42 @@
+name: Prueba puente grafo Quint Rust
+on:
+  push:
+    paths-ignore:
+      - REPORT.md
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Herramientas
+        run: |
+          npm install -g @informalsystems/quint@0.35.0
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          quint --version
+          java -version
+          rustc --version
+          cargo --version
+          python3 --version
+      - name: P1 a P9
+        run: python3 -u tests/run_cases.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia
+          path: |
+            REPORT.md
+            generated/
