@@ -70,7 +70,8 @@ def choices(name,d):
     env={k:k for k,_ in ins}
     sets=", ".join(qset(s,env) for _,s in outs)
     actual=[k for k,_ in ins]+[f"candidate._{i+1}" for i in range(len(outs))]
-    return f"pure def choices_{name}({params}) = tuples({sets}).filter(candidate => holds_{name}("+", ".join(actual)+"))"
+    result_type="Set[("+", ".join(s["type"] for _,s in outs)+")]"
+    return f"pure def choices_{name}({params}): {result_type} = tuples({sets}).filter(candidate => holds_{name}("+", ".join(actual)+"))"
 
 def rusttype(s):return {"int":"i64","bool":"bool"}[s["type"]]
 def generate(graph_path="graph.json", dest="generated"):
