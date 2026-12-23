@@ -2,7 +2,7 @@
 
 Fecha de ejecución UTC: 2026-12-23 (22 de diciembre en Bolivia). Rama: fase-3, desde ronda-2. main se verificó sin cambios (9111d1cd6b0f5f85bcde422adf0ba366231444f6).
 
-**Pruebas técnicas: PASA. Publicación de GitHub Pages: BLOQUEADO por autorización.** No se declara publicada la página.
+**Pruebas técnicas: PASA. Publicación de GitHub Pages: PASA (intento 3).**
 
 ## 1. Resultados y evidencia
 
@@ -28,7 +28,7 @@ Fecha de ejecución UTC: 2026-12-23 (22 de diciembre en Bolivia). Rama: fase-3, 
 | F3-DEMO | PASA | [00:08:24.5339737 RESULT F3-DEMO PASA](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/job/158155393418) |
 | R5 | PASA | PR #4 verde; #5 y #6 rojos por alcance (enlaces debajo) |
 | F3-PAGE-GENERATION | PASA | 00:08:24.5757700Z PAGE GENERATED index.html; 00:08:24.5760243Z PAGE GENERATED demo.html |
-| F3-PAGES-PUBLISH | BLOQUEADO | [configure-pages: Resource not accessible by integration](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/job/158156989298) |
+| F3-PAGES-PUBLISH (intento inicial) | BLOQUEADO | [configure-pages: Resource not accessible by integration](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/job/158156989298) |
 
 ### Regresión R1–R7
 
@@ -149,3 +149,13 @@ Para habilitar: Settings → Pages → Build and deployment → Source → GitHu
 ## 4. Reintento de publicación tras activar GitHub Actions como fuente
 
 El usuario confirmó la selección de GitHub Actions en Settings → Pages. Se reejecutó únicamente el trabajo fallido de publicación del [run 51204476401, intento 2](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/attempts/2). El job experiment conserva SUCCESS; el [job pages](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/job/158160794977) concluyó FAILURE antes de ejecutar pasos (0 steps; 00:14:54–00:14:56 UTC). El log no existe y no hay aprobaciones de despliegue pendientes según la API. No se pudo confirmar la causa exacta ni la configuración administrativa del entorno con la integración disponible. La restricción de ramas del entorno github-pages es la hipótesis principal; verificar en Settings → Environments → github-pages → Deployment branches and tags que fase-3 está autorizada. La publicación sigue BLOQUEADA; no se modificó main ni se eludieron protecciones.
+
+## 5. Publicación exitosa tras autorizar fase-3
+
+El usuario confirmó la autorización de fase-3 en el entorno github-pages. Se reejecutó únicamente el trabajo fallido, sin repetir las pruebas. [Intento 3: SUCCESS](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/attempts/3), [log de Pages](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/job/158163451907).
+
+- 2026-12-23T00:19:32.3217115Z Created deployment for a468af7c19ab6b09ef44d7f0a82548e3fa66a08c.
+- 2026-12-23T00:19:37.5204383Z Reported success!
+- 2026-12-23T00:19:37.5428955Z Evaluated environment url: https://bugtracker-site.github.io/legendary-happiness/
+
+F3-PAGES-PUBLISH: PASA. URLs: [correcta](https://bugtracker-site.github.io/legendary-happiness/) y [demostración](https://bugtracker-site.github.io/legendary-happiness/demo.html). La publicación está confirmada por Actions; no se realizó prueba física en un teléfono. El bloqueo administrativo anterior queda resuelto. No se modificó main.
