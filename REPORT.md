@@ -159,3 +159,109 @@ El usuario confirmó la autorización de fase-3 en el entorno github-pages. Se r
 - 2026-12-23T00:19:37.5428955Z Evaluated environment url: https://bugtracker-site.github.io/legendary-happiness/
 
 F3-PAGES-PUBLISH: PASA. URLs: [correcta](https://bugtracker-site.github.io/legendary-happiness/) y [demostración](https://bugtracker-site.github.io/legendary-happiness/demo.html). La publicación está confirmada por Actions; no se realizó prueba física en un teléfono. El bloqueo administrativo anterior queda resuelto. No se modificó main.
+
+
+# Fase 4 — grafo móvil
+
+**PASA: navegador táctil, regresión y publicación.** [Ejecución final SUCCESS](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235), commit de código `e6a72b025b6d46fde9a195ccc62e7d16c211846f`. [Página correcta](https://bugtracker-site.github.io/legendary-happiness/) · [Demostración](https://bugtracker-site.github.io/legendary-happiness/demo.html). main conserva `9111d1cd6b0f5f85bcde422adf0ba366231444f6`.
+
+## Resultados
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| R1 | PASA | [00:37:57.8109266 RESULT R1 PASA 10.89s](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| R2 | PASA | [00:39:16.5285905 RESULT R2 PASA 78.72s](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| R3 | PASA | [00:39:16.5295856 RESULT R3 PASA 0.00s](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| R4 | PASA | [00:39:17.0856308 RESULT R4 PASA 0.56s](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| R6 | PASA | [00:39:17.0877372 RESULT R6 PASA 0.00s](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| R7 | PASA | [00:39:17.6326940 RESULT R7 PASA 0.54s](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| F3-AST | PASA | [00:39:18.3133551 RESULT F3-AST PASA](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| F3-RANGE | PASA | [00:39:20.2703455 RESULT F3-RANGE PASA](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| F3-HIERARCHY | PASA | [00:39:25.9197404 RESULT F3-HIERARCHY PASA](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| F3-ITF | PASA | [00:39:34.6311971 RESULT F3-ITF PASA](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| F3-DEMO | PASA | [00:39:38.2120564 RESULT F3-DEMO PASA](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| F4-BROWSER | PASA | [00:40:13.6824945 RESULT F4-BROWSER PASA 390x844 touch, 2 published views + 13 leaf fixture, 3 composite levels, failure propagation, exact counts, no overlapping boxes](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158174092783) |
+| R5 | PASA en la fase anterior; no reejecutada en fase 4 | [PR válida](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204530020), [grafo fuera de alcance](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204227010), [compuerta fuera de alcance](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204230548); gate y job proposal sin cambios |
+| Capturas en fase-3 | PASA | [Job screenshots](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158175843695), [commit 5e11f26](https://github.com/bugtracker-site/legendary-happiness/commit/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea) |
+| Pages | PASA | [Job pages](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/job/158175985805) |
+
+## Evidencia de interacción y disposición
+
+Chromium con Playwright 1.51.1, Ubuntu 24.04, viewport 390×844, isMobile y hasTouch. Se recorrieron todos los niveles de ambas páginas y del grafo adicional (13 hojas instanciadas, tres niveles de compuestos y reparto a seis hojas en cada compuesto profundo). Se cotejaron las cajas, las conexiones puerto a puerto, la dirección de las flechas y la ausencia de superposición de cajas contra graph.json y tests/layout_graph.json. Se probaron el botón Volver y el historial del navegador, el panel inferior, el plegado de fuentes y las etiquetas de estado. Se probó pellizco real mediante eventos táctiles CDP y desplazamiento nativo de un dedo. El grafo adicional tiene un fallo real de Quint en una hoja profunda: los tres compuestos que lo contienen aparecen con fallo y las hojas sin evidencia se muestran sin comprobar. No se publica ese grafo de prueba, solo las dos vistas solicitadas.
+
+~~~
+2026-12-23T00:39:39.1961340Z CONDITION WITNESS root/s {"input": {"n": 2}, "params": {}, "state": {}, "result": {"a": 2, "b": 0}, "violated": ["a - b <= 1"]}
+2026-12-23T00:39:43.3664573Z CONDITION WITNESS root/west/middle/deep/leaf_01 {"input": {"n": 2}, "params": {}, "state": {}, "result": {"a": 2, "b": 0}, "violated": ["a - b <= 1"]}
+2026-12-23T00:40:09.0245428Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:09.7519263Z TOUCH pinch 220 percent and native swipe PASS
+2026-12-23T00:40:09.8297911Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:10.0888203Z LEVEL root/first boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.1353257Z LEVEL root/first/layer boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.2652958Z LEVEL root/first boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.3980763Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:10.4547898Z LEVEL root/second boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.5021290Z LEVEL root/second/layer boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.6316187Z LEVEL root/second boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.7658364Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:10.8197208Z LEVEL root/first boxes 4 edges 3 no overlap
+2026-12-23T00:40:10.8840301Z LEVEL root/first/layer boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.1206489Z LEVEL root/first boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.2484862Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:11.2485326Z HISTORY Android-style back and button PASS
+2026-12-23T00:40:11.2717708Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:11.3239009Z LEVEL root/first boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.3677729Z LEVEL root/first/layer boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.4989504Z LEVEL root/first boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.6316290Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:11.6853212Z LEVEL root/second boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.7348419Z LEVEL root/second/layer boxes 4 edges 3 no overlap
+2026-12-23T00:40:11.8634215Z LEVEL root/second boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.0007027Z LEVEL root boxes 8 edges 7 no overlap
+2026-12-23T00:40:12.2222410Z LEVEL root boxes 7 edges 6 no overlap
+2026-12-23T00:40:12.2732230Z LEVEL root/west boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.3172533Z LEVEL root/west/middle boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.3690899Z LEVEL root/west/middle/deep boxes 9 edges 8 no overlap
+2026-12-23T00:40:12.4974939Z LEVEL root/west/middle boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.6315670Z LEVEL root/west boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.7652407Z LEVEL root boxes 7 edges 6 no overlap
+2026-12-23T00:40:12.8175692Z LEVEL root/east boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.8676866Z LEVEL root/east/middle boxes 4 edges 3 no overlap
+2026-12-23T00:40:12.9187348Z LEVEL root/east/middle/deep boxes 9 edges 8 no overlap
+2026-12-23T00:40:13.0479128Z LEVEL root/east/middle boxes 4 edges 3 no overlap
+2026-12-23T00:40:13.1800777Z LEVEL root/east boxes 4 edges 3 no overlap
+2026-12-23T00:40:13.3146671Z LEVEL root boxes 7 edges 6 no overlap
+~~~
+
+## Capturas
+
+[Directorio evidence/screens](https://github.com/bugtracker-site/legendary-happiness/tree/fase-3/evidence/screens) y [artefacto de navegador](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51210028235/artifacts/17612455343). Las diez capturas son PNG de 390×844 producidas en Actions, no imágenes reconstruidas manualmente.
+
+- [01-correct-root.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/01-correct-root.png)
+- [02-correct-panned.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/02-correct-panned.png)
+- [03-compound.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/03-compound.png)
+- [04-inner.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/04-inner.png)
+- [05-node-panel.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/05-node-panel.png)
+- [06-demo-root.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/06-demo-root.png)
+- [07-demo-counterexample.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/07-demo-counterexample.png)
+- [08-fixture-root.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/08-fixture-root.png)
+- [09-fixture-fanout.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/09-fixture-fanout.png)
+- [10-fixture-failure.png](https://github.com/bugtracker-site/legendary-happiness/blob/5e11f268d56ca1f1be7553ba5f4bb9d3cce650ea/evidence/screens/10-fixture-failure.png)
+
+## Publicación
+
+~~~
+2026-12-23T00:40:46.6060330Z Created deployment for e6a72b025b6d46fde9a195ccc62e7d16c211846f, ID: e6a72b025b6d46fde9a195ccc62e7d16c211846f
+2026-12-23T00:40:51.7549615Z Reported success!
+2026-12-23T00:40:51.7785594Z Evaluated environment url: https://bugtracker-site.github.io/legendary-happiness/
+~~~
+
+## Decisiones, desviaciones e intentos fallidos
+
+- Se eligió un algoritmo propio de capas topológicas en JavaScript y SVG, con alturas determinadas por el número de puertos; no se incorporó biblioteca externa de disposición. Las cajas y flechas se construyen del JSON en cada nivel, sin coordenadas ni nombres de instancias hardcodeados en el visor. El panel describe entradas, salidas, estado y condiciones y pliega JSON, Quint y Rust. Los contraejemplos se desglosan de la evidencia de la compuerta y cada condición se comprueba individualmente con Quint, sin deducir el fallo a partir de una fórmula escrita a mano.
+- El primer intento [51209416313](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51209416313) pasó R1–R4, R6–R7 y fase 3, pero falló la instalación de Chromium con Playwright 1.51.1: Ubuntu 26.04 no compatible (00:36:59.2367184Z). Se fijó ubuntu-24.04 para el job experiment, sin modificar pruebas ni condiciones, y se reejecutó la suite completa. Se fijó Playwright solo como dependencia de pruebas, no del sitio.
+- Se agregaron tools/graph_view.html, tests/layout_graph.json y tests/browser_graph.cjs, y se reemplazó tools/site.py. Se comprobó igualdad de SHA de tools/check.py, tools/generate.py, tests/run_cases.py, tests/phase3.py, tests/regression.py y graph.json con la versión de fase 3. No se cambiaron nodos, condiciones ni escenario. La regresión R5 conserva los tres PR y resultados de fase 3; no se abrieron nuevas PR porque el gate y el job proposal no cambiaron.
+- El job screenshots escribe solo evidence/screens en fase-3 usando el token de Actions con contents:write y evita bucles de CI mediante paths-ignore. No se modificó main.
+
+## Limitaciones
+
+- El historial del navegador y los gestos se verificaron en Chromium con emulación móvil; no en un Android físico. El tamaño inicial prioriza texto legible y por ello los grafos anchos requieren desplazamiento; se puede ampliar y reducir. La prueba de no superposición se refiere a cajas, no garantiza ausencia de cruces entre flechas para cualquier DAG. El subconjunto de grafo es el mismo esquema acíclico existente. La página es solo lectura y no contiene servicios, edición ni IA. La evidencia de aprobación sigue acotada a los dominios y pruebas ya documentados.
