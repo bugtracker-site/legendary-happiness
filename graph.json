@@ -95,10 +95,22 @@
       "use": "share",
       "inputs": {
         "n": "root.n"
+      },
+      "output_ranges": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
       }
     },
     "first": {
-      "use": "accum",
+      "use": "outer",
       "params": {
         "limit": 10
       },
@@ -107,7 +119,7 @@
       }
     },
     "second": {
-      "use": "accum",
+      "use": "outer",
       "params": {
         "limit": 5
       },
@@ -115,5 +127,110 @@
         "v": "s.b"
       }
     }
-  }
+  },
+  "composites": {
+    "inner": {
+      "inputs": {
+        "v": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
+      "params": {
+        "limit": {
+          "type": "int",
+          "values": [
+            3,
+            5,
+            10
+          ]
+        }
+      },
+      "outputs": {
+        "accepted": {
+          "type": "bool",
+          "values": [
+            false,
+            true
+          ]
+        },
+        "out": {
+          "type": "int",
+          "min": 0,
+          "max": "limit"
+        }
+      },
+      "nodes": {
+        "cell": {
+          "use": "accum",
+          "params": {
+            "limit": "$limit"
+          },
+          "inputs": {
+            "v": "root.v"
+          }
+        }
+      },
+      "exports": {
+        "accepted": "cell.accepted",
+        "out": "cell.out"
+      },
+      "state_exports": {
+        "total": "cell.total"
+      }
+    },
+    "outer": {
+      "inputs": {
+        "v": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
+      "params": {
+        "limit": {
+          "type": "int",
+          "values": [
+            3,
+            5,
+            10
+          ]
+        }
+      },
+      "outputs": {
+        "accepted": {
+          "type": "bool",
+          "values": [
+            false,
+            true
+          ]
+        },
+        "out": {
+          "type": "int",
+          "min": 0,
+          "max": "limit"
+        }
+      },
+      "nodes": {
+        "layer": {
+          "use": "inner",
+          "params": {
+            "limit": "$limit"
+          },
+          "inputs": {
+            "v": "root.v"
+          }
+        }
+      },
+      "exports": {
+        "accepted": "layer.accepted",
+        "out": "layer.out"
+      },
+      "state_exports": {
+        "total": "layer.total"
+      }
+    }
+  },
+  "trace": true
 }

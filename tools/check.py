@@ -1,7 +1,7 @@
 """Trusted-base proposal gate and exhaustive isolated contract checks."""
-import itertools,json,re,subprocess,sys,tempfile
+import itertools,json,subprocess,sys,tempfile
 from pathlib import Path
-from generate import inputs,outputs,domain,contract,lit,rusttype,validate
+from generate import inputs,outputs,domain,contract,lit,rusttype,validate,instance_specs
 
 class Rejected(Exception):pass
 class Blocked(Exception):pass
@@ -14,28 +14,29 @@ def checked(args,**kw):
     return p.stdout
 
 def combinations(d):
-    items=inputs(d)
+    items=inputs(d); ordered=list(d.get("params",{}).items())+list(d["inputs"].items())+list(d.get("state",{}).items())
     def walk(i,env):
-        if i==len(items):
+        if i==len(ordered):
             yield tuple(env[k] for k,_ in items);return
-        k,s=items[i]
+        k,s=ordered[i]
         for v in domain(s,env):yield from walk(i+1,dict(env,**{k:v}))
     return list(walk(0,{}))
 
-def lexical(name,source):
-    # Conservative lexer: comments and strings are consumed as complete tokens.
-    # Raw identifiers retain their identifier; forbidden syntax is never removed
-    # from executable text by a word-list that attempts to infer purity.
-    token=re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|r(#+)"[\s\S]*?"\1|r"[^"]*"|"(?:\\.|[^"\\])*"|r#[A-Za-z_]\w*|[A-Za-z_]\w*|[^\s]',re.M)
-    forbidden={"extern","include","include_str","include_bytes","env","option_env","static","mod","#"}
-    for m in token.finditer(source):
-        x=m.group()
-        if x.startswith(("//","/*",'"','r"')) or re.match(r'^r#+"',x):continue
-        if x.removeprefix("r#") in forbidden:
-            raise Rejected(f"{name}: purity forbidden syntax {x}; input=source state=source")
+def ast_policy(name,source):
+    import os
+    manifest=Path(__file__).resolve().parent/"ast"/"Cargo.toml"
+    binary=Path(os.environ.get("NODE_POLICY",str(manifest.parent/"target"/"debug"/"node-policy")))
+    if not binary.exists():
+        checked(["cargo","build","--quiet","--manifest-path",str(manifest)])
+    res=process([str(binary)],input=source,timeout=10)
+    if res.returncode==1:
+        # "compilation rejected" retains the R4 diagnostic contract: rejection
+        # occurs in the AST preflight, before invoking rustc on untrusted input.
+        raise Rejected(f"{name}: isolated compilation rejected by AST preflight; purity forbidden syntax; input=source state=source\n"+res.stderr)
+    if res.returncode:raise Blocked("AST tool failed: "+res.stderr)
 
 def compile_rows(name,d,source,rows):
-    lexical(name,source)
+    ast_policy(name,source)
     with tempfile.TemporaryDirectory() as td:
         p=Path(td); lib=p/"node.rs"
         lib.write_text("#![no_std]\n#![forbid(unsafe_code)]\n"+source)
@@ -88,7 +89,7 @@ def quint_check(name,d,rows,result):
             if evaluate(sub).returncode:ids=sub
             else:ids=ids[mid:]
         final=evaluate(ids)
-        if final.returncode==0:raise Blocked("Quint test failure could not be localized\n"+log)
+        if final.returncode==0 or "QNT508" not in final.stdout+final.stderr:raise Blocked("Quint assertion failure could not be localized\n"+log)
         i=ids[0]; args=dict(zip((k for k,_ in inputs(d)),rows[i]))
         state={k:args[k] for k in d.get("state",{})}
         ins={k:args[k] for k in d["inputs"]}
@@ -117,6 +118,8 @@ def proposal(base,head):
     if status!="M\t"+path:raise Rejected("SCOPE REJECTED: expected modification, got "+status)
     source=git("show",head+":"+path)
     isolated(name,g["definitions"][name],source)
+    for path,definition,spec in instance_specs(g):
+        if definition==name:isolated(definition,spec,source)
     print("PROPOSAL PASS",name,flush=True)
 
 if __name__=="__main__":

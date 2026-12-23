@@ -1,0 +1,131 @@
+{
+  "root": {
+    "inputs": {
+      "n": {
+        "type": "int",
+        "min": 0,
+        "max": 6
+      }
+    },
+    "outputs": {
+      "first_accepted": "first.accepted",
+      "first_total": "first.out",
+      "second_accepted": "second.accepted",
+      "second_total": "second.out"
+    },
+    "invariant": "first.total >= second.total"
+  },
+  "definitions": {
+    "share": {
+      "inputs": {
+        "n": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "outputs": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "conditions": [
+        "a + b == n",
+        "a >= b",
+        "a - b <= 1"
+      ]
+    },
+    "accum": {
+      "inputs": {
+        "v": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
+      "params": {
+        "limit": {
+          "type": "int",
+          "values": [
+            3,
+            5,
+            10
+          ]
+        }
+      },
+      "state": {
+        "total": {
+          "type": "int",
+          "min": 0,
+          "max": "limit",
+          "init": 0
+        }
+      },
+      "outputs": {
+        "accepted": {
+          "type": "bool",
+          "values": [
+            false,
+            true
+          ]
+        },
+        "out": {
+          "type": "int",
+          "min": 0,
+          "max": "limit"
+        }
+      },
+      "conditions": [
+        "accepted == (total + v <= limit)",
+        "total_next == (if (accepted) total + v else total)",
+        "out == total_next"
+      ],
+      "invariant": "0 <= total and total <= limit"
+    }
+  },
+  "nodes": {
+    "s": {
+      "use": "share",
+      "inputs": {
+        "n": "root.n"
+      },
+      "output_ranges": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      }
+    },
+    "first": {
+      "use": "accum",
+      "params": {
+        "limit": 10
+      },
+      "inputs": {
+        "v": "s.a"
+      }
+    },
+    "second": {
+      "use": "accum",
+      "params": {
+        "limit": 5
+      },
+      "inputs": {
+        "v": "s.b"
+      }
+    }
+  }
+}

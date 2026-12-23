@@ -1,10 +1,10 @@
-name: Ronda 2 - contratos y compuerta
+name: Fase 3 - control y vista
 on:
   push:
-    branches: [ronda-2]
+    branches: [fase-3]
     paths-ignore: [REPORT.md]
   pull_request:
-    branches: [ronda-2]
+    branches: [fase-3]
 permissions:
   contents: read
 jobs:
@@ -32,8 +32,25 @@ jobs:
           java -version
           rustc --version
           python3 --version
-      - name: R1 R2 R3 R4 R6 R7
-        run: python3 -u tests/run_cases.py
+      - name: Build AST policy
+        run: cargo build --manifest-path tools/ast/Cargo.toml
+      - name: R1 R2 R3 R4 R6 R7 (regresión)
+        run: python3 -u tests/regression.py
+      - name: Fase 3
+        if: always()
+        run: python3 -u tests/phase3.py
+      - name: Generate static pages
+        if: always()
+        run: python3 tools/site.py site
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site
+          path: site/
+      - uses: actions/upload-pages-artifact@v3
+        if: success()
+        with:
+          path: site
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -64,8 +81,29 @@ jobs:
           npm install -g @informalsystems/quint@0.35.0
           rustup toolchain install stable --profile minimal
           rustup default stable
+      - name: Build AST policy from base
+        run: cargo build --manifest-path tools/ast/Cargo.toml
       - name: Trusted-base scope and contract
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 -u tools/check.py "$BASE" "$HEAD_SHA"
+
+  pages:
+    if: github.event_name == 'push'
+    needs: experiment
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

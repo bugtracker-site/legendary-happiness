@@ -1,5 +1,4 @@
-# Ronda 2
-Prueba técnica de contratos Quint y validación aislada de nodos Rust.
-Ejecutar en CI con Quint 0.35.0, Java 21, Rust estable y Python estándar.
-El generador copia expresiones Quint; el código de los nodos no se deriva de ellas.
-La compuerta compara base y propuesta mediante Git y ejecuta el script de la base.
+# Fase 3
+Control por AST syn, rangos por instancia, jerarquía y comparación directa ITF.
+La regresión ejecuta las pruebas originales de ronda 2 con una copia plana del grafo y los nuevos controles.
+Las dos vistas HTML se generan desde graph.json, código y evidencia de ejecución; no hay servidor.

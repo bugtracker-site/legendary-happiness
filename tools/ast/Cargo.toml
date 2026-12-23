@@ -1,0 +1,6 @@
+[package]
+name = "node-policy"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+syn = { version = "=2.0.106", features = ["full", "visit", "parsing"] }
