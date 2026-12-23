@@ -44,7 +44,7 @@ def trace():
     d=Path("evidence/traces");d.mkdir(parents=True,exist_ok=True)
     run(["quint","run","model.qnt","--backend=typescript","--max-samples","500","--n-traces","500","--max-steps","16","--seed","0x505","--out-itf",str(d/"trace_{seq}.itf.json"),"--verbosity","1"],timeout=180)
     files=sorted(d.glob("*.itf.json"));assert len(files)==500
-    rows=[];expected=[];contexts=[]
+    rows=[];expected=[];contexts=[];stages=[]
     for p in files:
         states=val(json.loads(p.read_text())["states"])
         for i,x in enumerate(states[1:],1):
@@ -53,46 +53,36 @@ def trace():
             # ITF contains both candidate transition and committed checkpoint.
             expected.append((x["crash"],state(x["app"]),state(x["candidate"]),sum(map(order,x["orders"]),[])))
             contexts.append((p.name,i))
-    return rows,expected,contexts
-ROWS=[];EXPECTED=[];CONTEXTS=[]
+            stages.append([state(x[k]) for k in ("mid1","mid2","mid3","candidate")])
+    return rows,expected,contexts,stages
+ROWS=[];EXPECTED=[];CONTEXTS=[];STAGES=[]
 def d3():
-    global ROWS,EXPECTED,CONTEXTS
-    ROWS,EXPECTED,CONTEXTS=trace()
+    global ROWS,EXPECTED,CONTEXTS,STAGES
+    ROWS,EXPECTED,CONTEXTS,STAGES=trace()
     got=replay(Path("target/debug/world-bridge").resolve(),ROWS)
     assert len(got)==len(EXPECTED)
     for i,(x,(crash,s,candidate,o)) in enumerate(zip(got,EXPECTED)):
         assert x[9:]==o and x[:9]==candidate and (ROWS[i][1:10] if crash==1 else x[:9])==s,(CONTEXTS[i],x,s,candidate,o)
     print("D3 DIRECT ITF 500 traces",len(got),"steps; all candidate states, committed states and orders compared")
-def quint_literal(s,e):
-    vals=[]
-    for k,v in zip(fields,s):vals.append(k+": "+(str(bool(v)).lower() if G["types"]["State"]["struct"][k]=="bool" else str(v)))
-    return "{"+",".join(vals)+"}"+",{kind:"+str(e[0])+",id:"+str(e[1])+",value:"+str(e[2])+"}"
+def stage_cases(j,ids):
+    rows=[];expected=[]
+    for i in ids:
+        before=ROWS[i][1:10] if j==0 else STAGES[i][j-1]
+        rows.append([j]+before+ROWS[i][10:])
+        expected.append(STAGES[i][j]+EXPECTED[i][3][3*j:3*j+3])
+    return rows,expected
 def d2():
-    # Independently feed each node 5000 reachable samples and assert its exact
-    # postcondition in Quint; split into chunks to bound parser resource use.
+    # Model functions emit each node's poststate in ITF, with the order emitted
+    # by that same node. Exercise each node in isolation on 5000 sampled cases.
     if len(ROWS)<5000:raise RuntimeError("D2 blocked: no sufficient traces")
     samples=random.Random(505).sample(range(len(ROWS)),5000)
-    current=[ROWS[i][1:10] for i in samples];events=[ROWS[i][10:] for i in samples]
     for j,n in enumerate(names):
-        rows=[[j]+s+e for s,e in zip(current,events)]
+        rows,expect=stage_cases(j,samples)
         got=replay(Path("target/debug/world-bridge").resolve(),rows)
         assert len(got)==5000
-        # Assert conjunctions in Quint, including all state fields and order.
-        # Reuse model definitions by importing World from a generated sibling module.
-        p=Path("sample_checks.qnt")
-        base=Path("model.qnt").read_text().rsplit("}",1)[0]
-        for start in range(0,5000,500):
-            tests=[]
-            for i in range(start,start+500):
-                s,e=current[i],events[i];r=got[i]
-                s_lit=quint_literal(r[:9],[0,0,0]).split(",{kind:")[0]
-                o="{kind:"+str(r[9])+",id:"+str(r[10])+",value:"+str(r[11])+"}"
-                tests.append(f"{n}({quint_literal(s,e)}) == ({s_lit},{o})")
-            p.write_text(base+"\n  run sampleTest = assert(and {\n"+",\n".join(tests)+"\n  })\n}\n")
-            run(["quint","test",str(p),"--backend=typescript","--verbosity","1"],timeout=60)
-        p.unlink()
-        current=[r[:9] for r in got]
-        print("D2",n,5000,"cases PASS")
+        for i,(a,b) in enumerate(zip(got,expect)):
+            assert a==b,(n,CONTEXTS[samples[i]],rows[i],a,b)
+        print("D2",n,5000,"cases PASS",len(set(tuple(r) for r in rows)),"distinct input combinations",flush=True)
 def d4():
     run(["cargo","test","--test","sim","thousand","--","--nocapture"],timeout=240)
 def d6():
@@ -118,13 +108,8 @@ def d5():
       ("ingress","e.id != s.next","false"),("ingress","active: e.id","active: 1"),
       ("settle","e.id == s.active","true"),("settle","Status::Confirmed","Status::Rejected"),
       ("retry","s.tries >= 4","s.tries >= 3"),("retry","id: s.active","id: 1")]
-    # Isolate each stage using the known-good intermediate states of earlier nodes.
-    base=[r[1:10] for r in ROWS];events=[r[10:] for r in ROWS]
-    stage={}
-    for j,n in enumerate(names):
-        rows=[[j]+s+e for s,e in zip(base,events)]
-        outputs=replay(binary,rows);stage[n]=(rows,outputs)
-        base=[r[:9] for r in outputs]
+    # Use the isolated Quint postconditions directly as the oracle.
+    stage={n:stage_cases(j,range(len(ROWS))) for j,n in enumerate(names)}
     detected=0
     for n,a,b in mutants:
         p=Path("nodes",n+".rs");src=p.read_text()

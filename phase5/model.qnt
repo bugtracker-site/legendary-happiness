@@ -41,6 +41,9 @@ module World {
   var app: State
   var previous: State
   var candidate: State
+  var mid1: State
+  var mid2: State
+  var mid3: State
   var connected: bool
   var last: Event
   var orders: List[Order]
@@ -55,7 +58,7 @@ module World {
     .union(if (a==1) Set(event(1,1,0)) else if (a==2) Set(event(2,1,0)) else Set())
     .union(if (b==1) Set(event(1,2,0)) else if (b==2) Set(event(2,2,0)) else Set())
   action init = all {
-    app' = initial, previous' = initial, candidate' = initial, connected' = true, last' = event(5,0,0), orders' = [none,none,none,none],
+    app' = initial, previous' = initial, candidate' = initial, mid1' = initial, mid2' = initial, mid3' = initial, connected' = true, last' = event(5,0,0), orders' = [none,none,none,none],
     a' = 0,b' = 0,crash' = 0,bad' = false
   }
   action step = {
@@ -67,7 +70,7 @@ module World {
     val send = r._2[3]
     val physical = if (e.kind==3) false else if (e.kind==4) true else connected
     all {
-      previous' = app, candidate' = s, connected' = physical, last' = e, orders' = r._2, crash' = c,
+      previous' = app, candidate' = s, mid1' = stage1(app,e)._1, mid2' = stage2(app,e)._1, mid3' = stage3(app,e)._1, connected' = physical, last' = e, orders' = r._2, crash' = c,
       app' = if (c==1) app else s,
       a' = if (c==0 and physical and send.kind==1 and send.id==1 and a==0) reply else a,
       b' = if (c==0 and physical and send.kind==1 and send.id==2 and b==0) reply else b,
