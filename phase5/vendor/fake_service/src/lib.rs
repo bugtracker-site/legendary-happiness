@@ -15,7 +15,7 @@ impl Service {
    4=>{self.faults[0]+=1;self.item(1)},
    5=>{self.faults[1]+=1;self.item(2)},
    6 if self.online=>Event::Connected,
-   _=>if self.online{self.item(1+self.random(2) as i64)}else{Event::Tick}
+   _=>if self.online{{let seq=1+self.random(2) as i64;self.item(seq)}}else{Event::Tick}
   }
  }
  pub fn execute(&mut self,op:Operation){

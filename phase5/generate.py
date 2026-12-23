@@ -35,7 +35,7 @@ for name in ["State","Event","Order"]:
 types.append("pub type Orders=[Order;"+str(G["order_capacity"])+"];")
 (D/"types.rs").write_text("\n".join(types)+"\n")
 w=[]
-for name in order:w.append('#[path="../nodes/'+name+'.rs"] mod '+name+' { }' if False else 'mod '+name+' {use super::types::*;include!("../nodes/'+name+'.rs");}')
+for name in order:w.append('mod '+name+' {use super::types::*;include!("../nodes/'+name+'.rs");}')
 w.append("pub fn step(s:State,e:Event)->(State,Orders){")
 for i,n in enumerate(order):w.append("let (s,o"+str(i)+")="+n+"::run(s,e);")
 w.append("(s,["+",".join("o"+str(i) for i in range(len(order)))+"]) }")

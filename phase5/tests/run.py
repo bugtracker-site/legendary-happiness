@@ -95,7 +95,23 @@ def d2():
         current=[r[:9] for r in got]
         print("D2",n,5000,"cases PASS")
 def d4():
-    run(["cargo","test","--test","sim","--","--nocapture"],timeout=240)
+    run(["cargo","test","--test","sim","thousand","--","--nocapture"],timeout=240)
+def d6():
+    cmd=["cargo","test","--test","sim","adapter_checks","--","--nocapture"]
+    run(cmd)
+    p=Path("src/adapter.rs");src=p.read_text()
+    mutations=[("checkpoint","{save(path,s)}","{let _=(path,s);Ok(())}","adapter lost checkpoint"),
+        ("id","Operation::Send{id:o.id,value:o.value}","Operation::Send{id:3-o.id,value:o.value}","adapter corrupted id")]
+    for name,a,b,reason in mutations:
+        assert a in src
+        try:
+            p.write_text(src.replace(a,b,1))
+            r=subprocess.run(cmd,text=True,capture_output=True,timeout=60)
+            print(r.stdout+r.stderr)
+            assert r.returncode!=0 and reason in r.stdout+r.stderr,(name,"mutation not detected for expected reason")
+            print("D6 DETECTED",name,reason,flush=True)
+        finally:p.write_text(src)
+    run(cmd)
 def d5():
     assert ROWS
     binary=Path("target/debug/world-bridge").resolve()
@@ -115,7 +131,7 @@ def d5():
         p=Path("nodes",n+".rs");src=p.read_text()
         assert a in src
         try:
-            p.write_text(src.replace(a,b,1));run(["cargo","build","--quiet"])
+            p.write_text(src.replace(a,b,1));run(["../tools/ast/target/debug/node-policy","--world"],input=p.read_text());run(["cargo","build","--quiet"])
             rows,expect=stage[n];got=replay(binary,rows)
             match=next((i for i,(x,y) in enumerate(zip(got,expect)) if x!=y),None)
             if match is not None:
@@ -145,8 +161,6 @@ def d7():
         print("D7 increasing delay",waits,"unknown visible",flush=True)
 Path("evidence").mkdir(exist_ok=True)
 run([sys.executable,"generate.py"]);run(["cargo","build","--quiet"])
-for id,fn in [("GATE",policy),("D1",d1),("D3",d3),("D2",d2),("D4",d4),("D5",d5),("D7",d7)]:case(id,fn)
-result["D6"]="BLOQUEADO" if result["D4"]!="PASA" else "PASA"
-print("RESULT D6",result["D6"])
+for id,fn in [("GATE",policy),("D1",d1),("D3",d3),("D2",d2),("D4",d4),("D5",d5),("D6",d6),("D7",d7)]:case(id,fn)
 Path("evidence/results.json").write_text(json.dumps(result,indent=2))
 sys.exit(0 if all(v=="PASA" for v in result.values()) else 1)

@@ -11,7 +11,7 @@ fn assert_transition(old:State,new:State,e:Event,orders:Orders){
  if let Event::Item{seq,..}=e{if seq>old.next&&old.online{assert!(orders.iter().any(|o|o.kind==Op::Resync&&o.id==old.next));}}
  for o in orders{if o.kind==Op::Send{assert!(new.online);assert_eq!(o.id,new.active);assert_eq!(o.value,new.value);}}
 }
-fn seed(seed:u64,path:&Path,mutation:u8)->[u32;5]{
+fn seed(seed:u64,path:&Path)->[u32;5]{
  let mut service=Service::new(seed);let _=fs::remove_file(path);
  let mut accepted=[false;2];let mut counts=[0;2];let mut interruptions=0;
  for _ in 0..100{
@@ -20,12 +20,11 @@ fn seed(seed:u64,path:&Path,mutation:u8)->[u32;5]{
   assert_transition(old,s,e,orders);
   let crash=service.random(12);
   if crash==0{interruptions+=1;continue;}
-  if mutation!=1{adapter::commit(path,s).unwrap();}
+  adapter::commit(path,s).unwrap();
   if s.next>old.next{accepted[(old.next-1) as usize]=true;}
   let persisted=adapter::load(path).unwrap();assert_eq!(persisted,s,"durable state mismatch");
   if crash==1{interruptions+=1;continue;}
-  for (i,mut o) in orders.into_iter().enumerate(){
-   if mutation==2&&o.kind==Op::Send{o.id=3-o.id;}
+  for (i,o) in orders.into_iter().enumerate(){
    if o.kind==Op::Send{assert_eq!(o.id,s.active,"adapter corrupted id");counts[(o.id-1)as usize]+=1;assert!(counts[(o.id-1)as usize]<=4);}
    adapter::execute(&mut service,o);
    if crash==2&&i==1{interruptions+=1;break;}
@@ -45,8 +44,24 @@ fn seed(seed:u64,path:&Path,mutation:u8)->[u32;5]{
 }
 #[test]fn thousand(){
  let dir=std::env::temp_dir().join(format!("world-test-{}",std::process::id()));fs::create_dir_all(&dir).unwrap();let path=dir.join("state");
- let mut faults=[0;5];for n in 0..1000{let r=std::panic::catch_unwind(||seed(n,&path,0));match r{Ok(a)=>for i in 0..5{faults[i]+=a[i]},Err(e)=>{eprintln!("D4 FAIL SEED {}",n);std::panic::resume_unwind(e)}}}
- assert!(faults.iter().all(|x|*x>0));println!("D4 1000 SEEDS faults {:?}",faults);
- for m in 1..=2 {let r=std::panic::catch_unwind(||seed(0,&path,m));assert!(r.is_err(),"adapter mutation not detected");println!("D6 adapter mutation {} detected seed 0",m);}
+ let mut faults=[0;5];let mut failures=vec![];
+ for n in 0..1000{let r=std::panic::catch_unwind(||seed(n,&path));match r{Ok(a)=>for i in 0..5{faults[i]+=a[i]},Err(e)=>{
+  let message=e.downcast_ref::<String>().map(String::as_str).or_else(||e.downcast_ref::<&str>().copied()).unwrap_or("panic");
+  failures.push(format!("seed {}: {}",n,message));
+ }}}
+ fs::write("evidence/d4-failed-seeds.txt",failures.join("\n")).unwrap();
+ println!("D4 1000 SEEDS completed={} failed={} faults in completed seeds {:?}",1000-failures.len(),failures.len(),faults);
+ for message in failures.iter().take(10){println!("D4 FAILURE {}",message);}
+ fs::remove_dir_all(dir).unwrap();
+ assert!(failures.is_empty(),"D4 safety violation; complete seeds saved");assert!(faults.iter().all(|x|*x>0));
+}
+#[test]fn adapter_checks(){
+ let dir=std::env::temp_dir().join(format!("adapter-test-{}",std::process::id()));fs::create_dir_all(&dir).unwrap();let path=dir.join("state");
+ let mut service=Service::new(20);
+ let(s,o)=adapter::transition(&path,Event::Item{seq:1,value:1}).unwrap();
+ adapter::commit(&path,s).unwrap();
+ assert_eq!(adapter::load(&path).unwrap(),s,"adapter lost checkpoint");
+ adapter::dispatch(&mut service,o);
+ assert_eq!(service.sends,vec![(1,1,true)],"adapter corrupted id");
  fs::remove_dir_all(dir).unwrap();
 }
