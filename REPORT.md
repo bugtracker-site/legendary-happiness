@@ -145,3 +145,7 @@ Para habilitar: Settings → Pages → Build and deployment → Source → GitHu
 - La vista es una representación de nodos y conexiones por tarjetas y enlaces de puerto, no un editor gráfico; no se probó físicamente en un Android. El HTML y su evidencia están generados y conservados, pero la URL de Pages no está activa hasta habilitar el servicio.
 - TLC verifica el modelo finito, y la comparación ITF verifica 2000 pasos concretos; no constituye una prueba universal de equivalencia Rust/Quint fuera de los dominios declarados.
 
+
+## 4. Reintento de publicación tras activar GitHub Actions como fuente
+
+El usuario confirmó la selección de GitHub Actions en Settings → Pages. Se reejecutó únicamente el trabajo fallido de publicación del [run 51204476401, intento 2](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/attempts/2). El job experiment conserva SUCCESS; el [job pages](https://github.com/bugtracker-site/legendary-happiness/actions/runs/51204476401/job/158160794977) concluyó FAILURE antes de ejecutar pasos (0 steps; 00:14:54–00:14:56 UTC). El log no existe y no hay aprobaciones de despliegue pendientes según la API. No se pudo confirmar la causa exacta ni la configuración administrativa del entorno con la integración disponible. La restricción de ramas del entorno github-pages es la hipótesis principal; verificar en Settings → Environments → github-pages → Deployment branches and tags que fase-3 está autorizada. La publicación sigue BLOQUEADA; no se modificó main ni se eludieron protecciones.
