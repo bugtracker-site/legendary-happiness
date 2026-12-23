@@ -40,6 +40,8 @@ module World {
     (stage4(s,e)._1,[stage1(s,e)._2,stage2(s,e)._2,stage3(s,e)._2,stage4(s,e)._2])
   var app: State
   var previous: State
+  var candidate: State
+  var connected: bool
   var last: Event
   var orders: List[Order]
   var a: int
@@ -53,7 +55,7 @@ module World {
     .union(if (a==1) Set(event(1,1,0)) else if (a==2) Set(event(2,1,0)) else Set())
     .union(if (b==1) Set(event(1,2,0)) else if (b==2) Set(event(2,2,0)) else Set())
   action init = all {
-    app' = initial, previous' = initial, last' = event(5,0,0), orders' = [none,none,none,none],
+    app' = initial, previous' = initial, candidate' = initial, connected' = true, last' = event(5,0,0), orders' = [none,none,none,none],
     a' = 0,b' = 0,crash' = 0,bad' = false
   }
   action step = {
@@ -63,14 +65,16 @@ module World {
     val r = outcome(app,e)
     val s = r._1
     val send = r._2[3]
+    val physical = if (e.kind==3) false else if (e.kind==4) true else connected
     all {
-      previous' = app, last' = e, orders' = r._2, crash' = c,
+      previous' = app, candidate' = s, connected' = physical, last' = e, orders' = r._2, crash' = c,
       app' = if (c==1) app else s,
-      a' = if (c==0 and send.kind==1 and send.id==1 and a==0) reply else a,
-      b' = if (c==0 and send.kind==1 and send.id==2 and b==0) reply else b,
-      bad' = bad or (send.kind==1 and (not(s.online) or send.id!=s.active or send.value!=s.value or s.tries>4))
+      a' = if (c==0 and physical and send.kind==1 and send.id==1 and a==0) reply else a,
+      b' = if (c==0 and physical and send.kind==1 and send.id==2 and b==0) reply else b,
+      bad' = (bad or (send.kind==1 and (not(s.online) or send.id!=s.active or send.value!=s.value or s.tries>4))
+        or (c==0 and send.kind==1 and not(physical))
         or (s.next < app.next) or (s.next > app.next+1)
-        or (app.one!=0 and s.one==0) or (app.two!=0 and s.two==0)
+        or (app.one!=0 and s.one==0) or (app.two!=0 and s.two==0))
     }
   }
   val inv = and {

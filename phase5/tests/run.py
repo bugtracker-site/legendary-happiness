@@ -50,9 +50,8 @@ def trace():
         for i,x in enumerate(states[1:],1):
             old=states[i-1]["app"];assert old==x["previous"]
             rows.append([-1]+state(old)+event(x["last"]))
-            # For crash-before-checkpoint, model app remains old. Reconstruct the
-            # hypothetical transition using the same concrete input in isolated Quint below.
-            expected.append((x["crash"],state(x["app"]),sum(map(order,x["orders"]),[])))
+            # ITF contains both candidate transition and committed checkpoint.
+            expected.append((x["crash"],state(x["app"]),state(x["candidate"]),sum(map(order,x["orders"]),[])))
             contexts.append((p.name,i))
     return rows,expected,contexts
 ROWS=[];EXPECTED=[];CONTEXTS=[]
@@ -61,9 +60,9 @@ def d3():
     ROWS,EXPECTED,CONTEXTS=trace()
     got=replay(Path("target/debug/world-bridge").resolve(),ROWS)
     assert len(got)==len(EXPECTED)
-    for i,(x,(crash,s,o)) in enumerate(zip(got,EXPECTED)):
-        assert x[9:]==o and (crash==1 or x[:9]==s),(CONTEXTS[i],x,s,o)
-    print("D3 DIRECT ITF 500 traces",len(got),"steps; crash-before state omitted from comparison, orders compared")
+    for i,(x,(crash,s,candidate,o)) in enumerate(zip(got,EXPECTED)):
+        assert x[9:]==o and x[:9]==candidate and (ROWS[i][1:10] if crash==1 else x[:9])==s,(CONTEXTS[i],x,s,candidate,o)
+    print("D3 DIRECT ITF 500 traces",len(got),"steps; all candidate states, committed states and orders compared")
 def quint_literal(s,e):
     vals=[]
     for k,v in zip(fields,s):vals.append(k+": "+(str(bool(v)).lower() if G["types"]["State"]["struct"][k]=="bool" else str(v)))
@@ -71,7 +70,7 @@ def quint_literal(s,e):
 def d2():
     # Independently feed each node 5000 reachable samples and assert its exact
     # postcondition in Quint; split into chunks to bound parser resource use.
-    assert len(ROWS)>=5000
+    if len(ROWS)<5000:raise RuntimeError("D2 blocked: no sufficient traces")
     samples=random.Random(505).sample(range(len(ROWS)),5000)
     current=[ROWS[i][1:10] for i in samples];events=[ROWS[i][10:] for i in samples]
     for j,n in enumerate(names):
@@ -113,7 +112,7 @@ def d6():
         finally:p.write_text(src)
     run(cmd)
 def d5():
-    assert ROWS
+    if not ROWS:raise RuntimeError("D5 blocked: no traces")
     binary=Path("target/debug/world-bridge").resolve()
     mutants=[("link","online: false","online: true"),("link","Op::Reconnect","Op::None"),
       ("ingress","e.id != s.next","false"),("ingress","active: e.id","active: 1"),
@@ -149,7 +148,8 @@ def d7():
         q=p/"model.qnt";q.write_text(q.read_text().replace("s.tries >= 4","s.tries >= 6").replace('.with("wait",1)', '.with("wait",s.tries+1)').replace("s.tries>4","s.tries>6").replace("app.tries<=4","app.tries<=6").replace("app.wait<=1","app.wait<=6"))
         run([sys.executable,"generate.py"],cwd=p);run(["cargo","build","--quiet"],cwd=p)
         run(["quint","typecheck","model.qnt"],cwd=p)
-        run(["quint","verify","--backend","tlc","model.qnt","--invariant","inv"],cwd=p,timeout=240)
+        formal=subprocess.run(["quint","verify","--backend","tlc","model.qnt","--invariant","inv"],cwd=p,text=True,capture_output=True,timeout=240)
+        print(formal.stdout+formal.stderr,flush=True)
         print("D7 changed graph.json nodes/retry.rs model.qnt; retry/timeout bounds in sim.rs would need adjustment; D2-D6 not rerun in variant")
         # Direct check of increasing waits and six sends in the variant.
         s=[1,0,0,0,0,1,0,0,0];seq=[[0,1,1]]+[[5,0,0]]*24
@@ -159,6 +159,7 @@ def d7():
             if r[-3]==1:sends.append(i);waits.append(s[4])
         assert len(sends)==6 and waits==[1,2,3,4,5,6] and s[6]==4,(sends,waits,s)
         print("D7 increasing delay",waits,"unknown visible",flush=True)
+        assert formal.returncode==0,"D7 variant retains a formal counterexample"
 Path("evidence").mkdir(exist_ok=True)
 run([sys.executable,"generate.py"]);run(["cargo","build","--quiet"])
 for id,fn in [("GATE",policy),("D1",d1),("D3",d3),("D2",d2),("D4",d4),("D5",d5),("D6",d6),("D7",d7)]:case(id,fn)

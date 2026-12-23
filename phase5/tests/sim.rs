@@ -14,11 +14,12 @@ fn assert_transition(old:State,new:State,e:Event,orders:Orders){
 fn seed(seed:u64,path:&Path)->[u32;5]{
  let mut service=Service::new(seed);let _=fs::remove_file(path);
  let mut accepted=[false;2];let mut counts=[0;2];let mut interruptions=0;
- for _ in 0..100{
+ for step_index in 0..100{
   let e=service.event();
   let old=adapter::load(path).unwrap();let(s,orders)=adapter::transition(path,e).unwrap();
   assert_transition(old,s,e,orders);
   let crash=service.random(12);
+  if seed==7{println!("SEED7 step {} event {:?} physical {} before {:?} candidate {:?} orders {:?} crash {}",step_index,e,service.online,old,s,orders,crash); }
   if crash==0{interruptions+=1;continue;}
   adapter::commit(path,s).unwrap();
   if s.next>old.next{accepted[(old.next-1) as usize]=true;}
