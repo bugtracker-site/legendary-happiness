@@ -74,7 +74,7 @@ def quint_check(name,d,rows,result):
                 args=", ".join(map(lit,rows[i]+result[i]))
                 lines.append(f"  run row_{i:04d}Test = assert(holds_{name}({args}))")
             p.write_text("\n".join(lines+["}"])+"\n")
-            return process(["quint","test",str(p),"--verbosity","2"],timeout=90)
+            return process(["quint","test",str(p),"--backend=typescript","--verbosity","2"],timeout=90)
         all_ids=list(range(len(rows)));r=evaluate(all_ids)
         if r.returncode==0:return
         log=r.stdout+"\n"+r.stderr
@@ -109,12 +109,12 @@ def proposal(base,head):
     # The workflow checks out base before invoking this file.
     if git("rev-parse","HEAD")!=git("rev-parse",base):raise Blocked("gate is not running from base")
     g=json.loads(git("show",base+":graph.json"))
-    changes=git("diff","--no-renames","--name-only",base,head).splitlines()
+    changes=git("diff","--no-renames","--name-only",base+"..."+head).splitlines()
     allowed={"nodes/"+n+".rs":n for n in g["definitions"]}
     if len(changes)!=1 or changes[0] not in allowed:
         raise Rejected("SCOPE REJECTED: "+repr(changes)+"; exactly one node .rs required")
     path=changes[0];name=allowed[path]
-    status=git("diff","--no-renames","--name-status",base,head)
+    status=git("diff","--no-renames","--name-status",base+"..."+head)
     if status!="M\t"+path:raise Rejected("SCOPE REJECTED: expected modification, got "+status)
     source=git("show",head+":"+path)
     isolated(name,g["definitions"][name],source)
