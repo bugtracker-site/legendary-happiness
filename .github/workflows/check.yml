@@ -2,7 +2,7 @@ name: Fase 4 - grafo móvil y regresión
 on:
   push:
     branches: [fase-3]
-    paths-ignore: [REPORT.md, 'evidence/screens/**']
+    paths-ignore: [REPORT.md, REPORT-FASE-5.md, 'evidence/screens/**']
   pull_request:
     branches: [fase-3]
 permissions:

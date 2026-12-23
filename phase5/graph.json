@@ -1,0 +1,137 @@
+{
+  "types": {
+    "Status": {
+      "enum": [
+        "Empty",
+        "Pending",
+        "Confirmed",
+        "Rejected",
+        "Unknown"
+      ]
+    },
+    "Kind": {
+      "enum": [
+        "Item",
+        "Ack",
+        "Rejected",
+        "Disconnected",
+        "Connected",
+        "Tick"
+      ]
+    },
+    "Op": {
+      "enum": [
+        "None",
+        "Send",
+        "Reconnect",
+        "Resync"
+      ]
+    },
+    "State": {
+      "struct": {
+        "next": "i64",
+        "active": "i64",
+        "value": "i64",
+        "tries": "i64",
+        "wait": "i64",
+        "online": "bool",
+        "one": "Status",
+        "two": "Status",
+        "full": "bool"
+      }
+    },
+    "Event": {
+      "struct": {
+        "kind": "Kind",
+        "id": "i64",
+        "value": "i64"
+      }
+    },
+    "Order": {
+      "struct": {
+        "kind": "Op",
+        "id": "i64",
+        "value": "i64"
+      }
+    }
+  },
+  "initial": {
+    "next": 1,
+    "active": 0,
+    "value": 0,
+    "tries": 0,
+    "wait": 0,
+    "online": true,
+    "one": "Empty",
+    "two": "Empty",
+    "full": false
+  },
+  "bounds": {
+    "max_seq": 2,
+    "pending": 1,
+    "value_min": 1,
+    "value_max": 2,
+    "retries": 3,
+    "delay": 1
+  },
+  "root": {
+    "nodes": {
+      "network": {
+        "use": "link"
+      },
+      "processing": {
+        "use": "pipeline"
+      }
+    },
+    "edges": [
+      [
+        "event",
+        "network"
+      ],
+      [
+        "network",
+        "processing"
+      ]
+    ]
+  },
+  "composites": {
+    "pipeline": {
+      "nodes": {
+        "accept": {
+          "use": "ingress"
+        },
+        "reply": {
+          "use": "settle"
+        },
+        "timer": {
+          "use": "retry"
+        }
+      },
+      "edges": [
+        [
+          "accept",
+          "reply"
+        ],
+        [
+          "reply",
+          "timer"
+        ]
+      ]
+    }
+  },
+  "definitions": {
+    "link": {
+      "condition": "link(s,e)"
+    },
+    "ingress": {
+      "condition": "ingress(s,e)"
+    },
+    "settle": {
+      "condition": "settle(s,e)"
+    },
+    "retry": {
+      "condition": "retry(s,e)"
+    }
+  },
+  "order_capacity": 4
+}

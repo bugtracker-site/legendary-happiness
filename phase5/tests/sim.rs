@@ -1,0 +1,52 @@
+use world_bridge::{adapter,types::*};
+use fake_service::{Service,Event,Operation};
+use std::{fs,path::Path};
+fn assert_transition(old:State,new:State,e:Event,orders:Orders){
+ assert!(new.next>=old.next&&new.next<=old.next+1);
+ if new.next>old.next{assert!(matches!(e,Event::Item{seq,..} if seq==old.next));assert_eq!(old.active,0);}
+ if old.one!=Status::Empty{assert_ne!(new.one,Status::Empty);}
+ if old.two!=Status::Empty{assert_ne!(new.two,Status::Empty);}
+ assert_eq!(new.active==1,new.one==Status::Pending);assert_eq!(new.active==2,new.two==Status::Pending);
+ assert!(new.tries<=4);
+ if let Event::Item{seq,..}=e{if seq>old.next&&old.online{assert!(orders.iter().any(|o|o.kind==Op::Resync&&o.id==old.next));}}
+ for o in orders{if o.kind==Op::Send{assert!(new.online);assert_eq!(o.id,new.active);assert_eq!(o.value,new.value);}}
+}
+fn seed(seed:u64,path:&Path,mutation:u8)->[u32;5]{
+ let mut service=Service::new(seed);let _=fs::remove_file(path);
+ let mut accepted=[false;2];let mut counts=[0;2];let mut interruptions=0;
+ for _ in 0..100{
+  let e=service.event();
+  let old=adapter::load(path).unwrap();let(s,orders)=adapter::transition(path,e).unwrap();
+  assert_transition(old,s,e,orders);
+  let crash=service.random(12);
+  if crash==0{interruptions+=1;continue;}
+  if mutation!=1{adapter::commit(path,s).unwrap();}
+  if s.next>old.next{accepted[(old.next-1) as usize]=true;}
+  let persisted=adapter::load(path).unwrap();assert_eq!(persisted,s,"durable state mismatch");
+  if crash==1{interruptions+=1;continue;}
+  for (i,mut o) in orders.into_iter().enumerate(){
+   if mutation==2&&o.kind==Op::Send{o.id=3-o.id;}
+   if o.kind==Op::Send{assert_eq!(o.id,s.active,"adapter corrupted id");counts[(o.id-1)as usize]+=1;assert!(counts[(o.id-1)as usize]<=4);}
+   adapter::execute(&mut service,o);
+   if crash==2&&i==1{interruptions+=1;break;}
+  }
+  let restored=adapter::load(path).unwrap();
+  assert_eq!(restored,s);
+  for (i,status) in [restored.one,restored.two].into_iter().enumerate(){
+   if accepted[i]{assert_ne!(status,Status::Empty);}
+   if status==Status::Confirmed{assert_eq!(service.outcomes[i],1);}
+   if status==Status::Rejected{assert_eq!(service.outcomes[i],2);}
+  }
+  assert!(service.applied.iter().all(|v|*v<=1));
+  assert!(service.sends.iter().all(|(id,value,online)|*online&&*id==*value),"bad send");
+ }
+ assert!(interruptions>0);
+ service.faults
+}
+#[test]fn thousand(){
+ let dir=std::env::temp_dir().join(format!("world-test-{}",std::process::id()));fs::create_dir_all(&dir).unwrap();let path=dir.join("state");
+ let mut faults=[0;5];for n in 0..1000{let r=std::panic::catch_unwind(||seed(n,&path,0));match r{Ok(a)=>for i in 0..5{faults[i]+=a[i]},Err(e)=>{eprintln!("D4 FAIL SEED {}",n);std::panic::resume_unwind(e)}}}
+ assert!(faults.iter().all(|x|*x>0));println!("D4 1000 SEEDS faults {:?}",faults);
+ for m in 1..=2 {let r=std::panic::catch_unwind(||seed(0,&path,m));assert!(r.is_err(),"adapter mutation not detected");println!("D6 adapter mutation {} detected seed 0",m);}
+ fs::remove_dir_all(dir).unwrap();
+}

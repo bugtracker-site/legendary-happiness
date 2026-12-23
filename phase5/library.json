@@ -1,0 +1,46 @@
+{
+  "events": {
+    "Item": [
+      "seq",
+      "value"
+    ],
+    "Ack": [
+      "id"
+    ],
+    "Rejected": [
+      "id"
+    ],
+    "Disconnected": [],
+    "Connected": [],
+    "Tick": []
+  },
+  "operations": {
+    "Send": [
+      "id",
+      "value"
+    ],
+    "Reconnect": [],
+    "Resync": [
+      "from_seq"
+    ]
+  },
+  "faults": [
+    "duplicate",
+    "gap",
+    "out_of_order",
+    "lost_reply",
+    "late_reply",
+    "disconnect",
+    "old_on_reconnect"
+  ],
+  "idempotency": "one durable outcome per id; accepted id applied once",
+  "seed": "xorshift64",
+  "bounds": {
+    "max_seq": 2,
+    "pending": 1,
+    "value_min": 1,
+    "value_max": 2,
+    "retries": 3,
+    "delay": 1
+  }
+}

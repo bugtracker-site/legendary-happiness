@@ -1,0 +1,38 @@
+name: Fase 5 - mundo exterior
+on:
+  push:
+    branches: [fase-3]
+    paths: ['phase5/**', 'tools/ast/**', '.github/workflows/phase5.yml']
+permissions:
+  contents: read
+jobs:
+  decisive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Tools
+        run: |
+          npm install -g @informalsystems/quint@0.35.0
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo build --manifest-path tools/ast/Cargo.toml
+      - name: D1-D7
+        working-directory: phase5
+        run: python3 -u tests/run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase5-evidence
+          path: |
+            phase5/evidence/
+            phase5/generated/

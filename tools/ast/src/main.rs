@@ -2,10 +2,23 @@
 use std::{collections::HashSet, io::{self, Read}, process::ExitCode};
 use syn::{visit::{self, Visit}, BinOp, Expr, FnArg, Item, ItemFn, Lit, Pat, Path, PathArguments, ReturnType, Stmt, Type, UnOp, Visibility};
 
-struct Policy { functions: HashSet<String>, error: Option<String> }
+struct Policy { functions: HashSet<String>, error: Option<String>, world: bool }
 impl Policy {
     fn deny(&mut self, reason: &str) {
         if self.error.is_none() { self.error = Some(reason.into()); }
+    }
+    fn generated_type(&self, p:&Path)->bool {
+        self.world && Self::simple(p) && matches!(p.segments[0].ident.to_string().as_str(),"State"|"Event"|"Order"|"Kind"|"Op"|"Status")
+    }
+    fn variant(&self,p:&Path)->bool {
+        if !self.world || p.leading_colon.is_some() || p.segments.len()!=2 || p.segments.iter().any(|s|!matches!(s.arguments,PathArguments::None)){return false}
+        let a=p.segments[0].ident.to_string();let b=p.segments[1].ident.to_string();
+        match a.as_str(){
+            "Kind"=>matches!(b.as_str(),"Item"|"Ack"|"Rejected"|"Disconnected"|"Connected"|"Tick"),
+            "Op"=>matches!(b.as_str(),"None"|"Send"|"Reconnect"|"Resync"),
+            "Status"=>matches!(b.as_str(),"Empty"|"Pending"|"Confirmed"|"Rejected"|"Unknown"),
+            _=>false
+        }
     }
     fn simple(p: &Path) -> bool {
         p.leading_colon.is_none() && p.segments.len() == 1 &&
@@ -38,7 +51,7 @@ impl<'ast> Visit<'ast> for Policy {
     fn visit_type(&mut self, t: &'ast Type) {
         match t {
             Type::Path(p) if p.qself.is_none() && Self::simple(&p.path) &&
-                matches!(p.path.segments[0].ident.to_string().as_str(), "i64" | "bool") => {}
+                (matches!(p.path.segments[0].ident.to_string().as_str(), "i64" | "bool") || self.generated_type(&p.path)) => {}
             Type::Tuple(t) => for e in &t.elems { self.visit_type(e); },
             Type::Paren(t) => self.visit_type(&t.elem),
             _ => self.deny("type outside scalar/tuple subset"),
@@ -47,6 +60,7 @@ impl<'ast> Visit<'ast> for Policy {
     fn visit_pat(&mut self, p: &'ast Pat) {
         match p {
             Pat::Ident(x) if x.by_ref.is_none() && x.subpat.is_none() => {}
+            Pat::Path(x) if x.qself.is_none() && self.variant(&x.path) => {},
             Pat::Wild(_) | Pat::Lit(_) | Pat::Tuple(_) | Pat::Paren(_) | Pat::Or(_) | Pat::Type(_) => {}
             _ => { self.deny("pattern outside allowlist"); return; }
         }
@@ -67,7 +81,9 @@ impl<'ast> Visit<'ast> for Policy {
             Expr::Lit(_) | Expr::Tuple(_) | Expr::Paren(_) | Expr::Group(_) |
             Expr::If(_) | Expr::Match(_) => {}
             Expr::Block(b) if b.label.is_none() => {}
-            Expr::Path(p) if p.qself.is_none() && Self::simple(&p.path) => {}
+            Expr::Path(p) if p.qself.is_none() && (Self::simple(&p.path)||self.variant(&p.path)) => {}
+            Expr::Struct(x) if self.generated_type(&x.path) && x.qself.is_none() => {}
+            Expr::Field(x) if self.world && matches!(x.member,syn::Member::Named(_)) => {}
             Expr::Call(c) => match &*c.func {
                 Expr::Path(p) if p.qself.is_none() && Self::simple(&p.path) &&
                     self.functions.contains(&p.path.segments[0].ident.to_string()) => {}
@@ -82,7 +98,7 @@ impl<'ast> Visit<'ast> for Policy {
         visit::visit_expr(self,e);
     }
     fn visit_path(&mut self, p: &'ast Path) {
-        if !Self::simple(p) { self.deny("qualified path"); }
+        if !Self::simple(p) && !self.variant(p) { self.deny("qualified path"); }
     }
 }
 fn main() -> ExitCode {
@@ -91,7 +107,7 @@ fn main() -> ExitCode {
     let file=match syn::parse_file(&src) {
         Ok(f)=>f, Err(e)=>{eprintln!("AST parse rejected: {e}");return ExitCode::from(1);}
     };
-    let mut p=Policy{functions:file.items.iter().filter_map(|i|if let Item::Fn(f)=i{Some(f.sig.ident.to_string())}else{None}).collect(),error:None};
+    let mut p=Policy{functions:file.items.iter().filter_map(|i|if let Item::Fn(f)=i{Some(f.sig.ident.to_string())}else{None}).collect(),error:None,world:std::env::args().nth(1).as_deref()==Some("--world")};
     if file.shebang.is_some() { p.deny("shebang"); }
     if !p.functions.contains("run") { p.deny("missing run function"); }
     p.visit_file(&file);
