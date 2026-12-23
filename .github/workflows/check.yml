@@ -1,8 +1,8 @@
-name: Fase 3 - control y vista
+name: Fase 4 - grafo móvil y regresión
 on:
   push:
     branches: [fase-3]
-    paths-ignore: [REPORT.md]
+    paths-ignore: [REPORT.md, 'evidence/screens/**']
   pull_request:
     branches: [fase-3]
 permissions:
@@ -42,6 +42,19 @@ jobs:
       - name: Generate static pages
         if: always()
         run: python3 tools/site.py site
+      - name: Install pinned Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser tests at 390x844 with touch
+        env:
+          NODE_PATH: ${{ runner.temp }}/browser/node_modules
+        run: node tests/browser_graph.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-screens
+          path: evidence/screens/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -89,9 +102,33 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 -u tools/check.py "$BASE" "$HEAD_SHA"
 
-  pages:
+  screenshots:
     if: github.event_name == 'push'
     needs: experiment
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fase-3
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-screens
+          path: evidence/screens
+      - name: Commit browser screenshots to fase-3
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evidence/screens/
+          if ! git diff --cached --quiet; then
+            git commit -m "Fase 4: capturas reales de navegador móvil [skip ci]"
+            git push origin HEAD:fase-3
+          fi
+          git rev-parse HEAD
+  pages:
+    if: github.event_name == 'push'
+    needs: [experiment, screenshots]
     runs-on: ubuntu-latest
     permissions:
       contents: read

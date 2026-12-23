@@ -1,0 +1,195 @@
+{
+  "root": {
+    "inputs": {
+      "n": {
+        "type": "int",
+        "min": 0,
+        "max": 6
+      }
+    },
+    "outputs": {
+      "west_a": "west.a",
+      "east_a": "east.a",
+      "direct_a": "direct.a"
+    }
+  },
+  "definitions": {
+    "share": {
+      "inputs": {
+        "n": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "outputs": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "conditions": [
+        "a + b == n",
+        "a >= b",
+        "a - b <= 1"
+      ]
+    }
+  },
+  "nodes": {
+    "west": {
+      "use": "top",
+      "inputs": {
+        "n": "root.n"
+      }
+    },
+    "east": {
+      "use": "top",
+      "inputs": {
+        "n": "root.n"
+      }
+    },
+    "direct": {
+      "use": "share",
+      "inputs": {
+        "n": "root.n"
+      }
+    }
+  },
+  "composites": {
+    "deep": {
+      "inputs": {
+        "n": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
+      "outputs": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "nodes": {
+        "leaf_01": {
+          "use": "share",
+          "inputs": {
+            "n": "root.n"
+          }
+        },
+        "leaf_02": {
+          "use": "share",
+          "inputs": {
+            "n": "root.n"
+          }
+        },
+        "leaf_03": {
+          "use": "share",
+          "inputs": {
+            "n": "root.n"
+          }
+        },
+        "leaf_04": {
+          "use": "share",
+          "inputs": {
+            "n": "root.n"
+          }
+        },
+        "leaf_05": {
+          "use": "share",
+          "inputs": {
+            "n": "root.n"
+          }
+        },
+        "leaf_06": {
+          "use": "share",
+          "inputs": {
+            "n": "root.n"
+          }
+        }
+      },
+      "exports": {
+        "a": "leaf_01.a",
+        "b": "leaf_06.b"
+      }
+    },
+    "middle": {
+      "inputs": {
+        "n": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
+      "outputs": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "nodes": {
+        "deep": {
+          "use": "deep",
+          "inputs": {
+            "n": "root.n"
+          }
+        }
+      },
+      "exports": {
+        "a": "deep.a",
+        "b": "deep.b"
+      }
+    },
+    "top": {
+      "inputs": {
+        "n": {
+          "type": "int",
+          "min": 0,
+          "max": 6
+        }
+      },
+      "outputs": {
+        "a": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "b": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        }
+      },
+      "nodes": {
+        "middle": {
+          "use": "middle",
+          "inputs": {
+            "n": "root.n"
+          }
+        }
+      },
+      "exports": {
+        "a": "middle.a",
+        "b": "middle.b"
+      }
+    }
+  }
+}
