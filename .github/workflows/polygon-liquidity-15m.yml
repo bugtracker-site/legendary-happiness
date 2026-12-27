@@ -1,0 +1,27 @@
+name: Polygon liquidity audit 15m
+on:
+  push:
+    branches: [research/polygon-liquidity-15m]
+    paths:
+      - 'research/polygon_liquidity_15m.py'
+      - '.github/workflows/polygon-liquidity-15m.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Polygon read-only replay
+        run: python -u research/polygon_liquidity_15m.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polygon-liquidity-15m-results
+          path: research-results/liquidity.json
+          if-no-files-found: error
